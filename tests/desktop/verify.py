@@ -35,6 +35,7 @@ class Client:
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         self.serial=0
         self.bytes=0
+        self.text_bytes=0
         self.calls=0
         self.req("initialize",{"protocolVersion":"2025-11-25","capabilities":{},
                                "clientInfo":{"name":"desktop-fixture","version":"1.0"}})
@@ -52,6 +53,7 @@ class Client:
                 if "error" in msg: raise RuntimeError("MCP protocol error "+str(msg["error"]["code"]))
                 if method=="tools/call":
                     self.bytes+=len(raw);self.calls+=1
+                    self.text_bytes+=sum(len(b["text"].encode("utf-8")) for b in msg["result"]["content"] if b["type"]=="text")
                 return msg["result"]
     def tool(self,name,**args):
         r=self.req("tools/call",{"name":name,"arguments":args})
@@ -121,7 +123,7 @@ class Fixture:
         return trace
     def trial(self,route,sequence,tag):
         client=self.client
-        start_calls=client.calls;start_bytes=client.bytes
+        start_calls=client.calls;start_bytes=client.bytes;start_text=client.text_bytes
         start_gui=self.ui.calls+self.browser.serial
         seen=set();source_visits=changes=0;surface=None
         def focus(s):
@@ -142,7 +144,8 @@ class Fixture:
         elapsed=time.perf_counter()-begin
         return {"route":route,"milliseconds":round(elapsed*1000,2),"source_visits":source_visits,
             "source_revisits":source_visits-len(seen),"focus_changes":changes,"gui_calls":self.ui.calls+self.browser.serial-start_gui,
-            "clipboard_mcp_calls":client.calls-start_calls,"tool_response_wire_bytes":client.bytes-start_bytes,"payload_bytes_to_model":0,
+            "clipboard_mcp_calls":client.calls-start_calls,"tool_response_wire_bytes":client.bytes-start_bytes,
+            "tool_text_fallback_utf8_bytes":client.text_bytes-start_text,"original_image_or_file_bytes_in_tool_receipts":0,
             "retries":0,"incorrect_pastes":0,"confirmed_pastes":len(sequence)}
     def close(self):
         try: self.client.close()

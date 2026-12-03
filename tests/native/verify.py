@@ -7,6 +7,8 @@ import base64
 import io
 import json
 import os
+import platform
+import importlib.metadata
 import pathlib
 import struct
 import tempfile
@@ -45,7 +47,12 @@ def run(exe, folder, report):
     env.pop("DOTNET_ROOT", None)
     env.pop("DOTNET_ROOT_X64", None)
     witness = Witness()
-    results = {"passed": [], "hashes": {}, "failed": []}
+    results = {"passed": [], "hashes": {}, "failed": [],
+        "exe_sha256": digest(exe.read_bytes()), "managed_sha256": digest((exe.parent / "agentclip.dll").read_bytes()),
+        "os": platform.platform(), "python": platform.python_version(),
+        "pywin32": importlib.metadata.version("pywin32"), "Pillow": importlib.metadata.version("Pillow"),
+        "station": "private Windows window station and disposable desktop",
+        "child_path": "Windows System32 only"}
 
     def check(value, name):
         if not value:

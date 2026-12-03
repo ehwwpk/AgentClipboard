@@ -150,6 +150,15 @@ internal static class StorageChecks
                 var state=other.WatcherStatus();
                 Check("watcher owner and bounded counters cross process threads",(string?)state["workspace"]=="main" &&
                     (long?)state["captured"]==1 && (long?)state["skipped"]==2 && (long?)state["busy"]==1 && (long?)state["oversize"]==1);
+                var separate=new Vault(Project(Path.Combine(scratch.FullName,"another vault"),"third"));
+                Check("independent private vault identifies the active watcher owner",
+                    (string?)separate.WatcherStatus()["workspace"]=="main" &&
+                    Error(()=>separate.StartWatcher("other-station"),"watcher_running"));
+                using var locked=v.Open();
+                using var tx=locked.BeginTransaction(deferred:false);
+                registration.Record("storage_busy");
+                Check("transient database contention preserves watcher and live counters",
+                    (long?)separate.WatcherStatus()["skipped"]==3 && (bool?)separate.WatcherStatus()["running"]==true);
             }
             finally { Task.Run(registration.Dispose).GetAwaiter().GetResult(); }
             using (other.StartWatcher("storage-test-station"))

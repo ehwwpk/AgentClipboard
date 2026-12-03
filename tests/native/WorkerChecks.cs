@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 using AgentClip;
 
@@ -29,6 +31,22 @@ internal static class WorkerChecks
         Check(token is not null, "published sequence available");
         Check((await normal.StageAsync(sample, "text", token, default))["state"]!.GetValue<string>() == "staged", "post-stage sequence accepted");
 
+        string current = normal.Status()["sequence"]!.GetValue<string>();
+        foreach (string cause in new[] { "expired", "future", "foreign station", "zero counter" })
+        {
+            var fields = Convert.FromBase64String(current.Replace('-', '+').Replace('_', '/') + "==");
+            switch (cause)
+            {
+                case "expired": BinaryPrimitives.WriteInt64LittleEndian(fields.AsSpan(16), Environment.TickCount64 - 130000); break;
+                case "future": BinaryPrimitives.WriteInt64LittleEndian(fields.AsSpan(16), Environment.TickCount64 + 60000); break;
+                case "foreign station": fields[0] ^= 0xff; break;
+                case "zero counter": BinaryPrimitives.WriteUInt32LittleEndian(fields.AsSpan(24), 0); break;
+            }
+            string altered = Convert.ToBase64String(fields).TrimEnd('=').Replace('+','-').Replace('/','_');
+            try { await normal.StageAsync(sample, "text", altered, default); throw new Exception("Expected invalid observation."); }
+            catch (ClipError e) when (e.Code == "stale_sequence") { }
+            Check(await IndependentlyRead() == sample.Text, cause + " token cannot mutate the clipboard");
+        }
         foreach (int failAt in new[] { 1, 2, 3, 4, 5 })
         {
             int count = 0;
@@ -69,13 +87,23 @@ internal static class WorkerChecks
         }
 
         // Repeating real eager transfers catches GDI/USER handle growth after disposal.
-        using var current = Process.GetCurrentProcess();
-        int before = current.HandleCount;
+        using var process = Process.GetCurrentProcess();
+        int before = process.HandleCount;
         for (int i = 0; i < 75; i++) await normal.StageAsync(sample, "auto", null, default);
-        current.Refresh();
-        Check(current.HandleCount - before < 15, "bounded handle count over 75 stages");
+        process.Refresh();
+        Check(process.HandleCount - before < 15, "bounded handle count over 75 stages");
+        uint userBefore = GetGuiResources(process.Handle, 1), gdiBefore = GetGuiResources(process.Handle, 0);
+        for (int i = 0; i < 24; i++)
+        {
+            using var shortLived = new NativeClipboard(policy);
+            await shortLived.StageAsync(sample, "auto", null, default);
+        }
+        Check(GetGuiResources(process.Handle, 1) <= userBefore + 2 && GetGuiResources(process.Handle, 0) <= gdiBefore + 2,
+            "GDI and USER counts bounded over 24 HWND lifetimes");
         return 0;
     }
+
+    [DllImport("user32.dll")] private static extern uint GetGuiResources(nint process, uint kind);
 
     private static async Task<string?> IndependentlyRead()
     {

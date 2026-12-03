@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.MemoryMappedFiles;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -21,15 +22,20 @@ internal sealed partial class Vault
         string session=WatchSession();
         // Existence of this handle is the claim. It has no thread affinity, and process death releases it.
         var mutex=new Mutex(false,@"Local\AgentClipboard.Watcher."+session,out bool acquired);
+        WatchFeed? feed=null;
         try
         {
             if (!acquired)
             {
                 var state=WatcherStatus();
+                // A competing process may just have created the claim and be populating its owner field.
+                for (int i=0;i<4 && state["running"]?.GetValue<bool>()!=true;i++)
+                { Thread.Sleep(12); state=WatcherStatus(); }
                 throw new ClipError("watcher_running","This Windows logon already has a foreground clipboard watcher.",
                     "Use the existing watcher, or stop it before starting another workspace.",false,
                     new JsonObject { ["workspace"]=state["workspace"]?.DeepClone() });
             }
+            feed=new WatchFeed(session,policy.Workspace);
             string nonce=Guid.NewGuid().ToString("N");
             using var process=Process.GetCurrentProcess();
             long birth=process.StartTime.ToUniversalTime().Ticks;
@@ -51,9 +57,9 @@ internal sealed partial class Vault
                 """,("$s",session),("$w",policy.Workspace),("$station",station),("$pid",process.Id),
                 ("$birth",birth),("$nonce",nonce));
             tx.Commit();
-            return new WatcherRegistration(this,mutex,session,nonce);
+            return new WatcherRegistration(this,mutex,feed,session,nonce);
         }
-        catch { mutex.Dispose(); throw; }
+        catch { feed?.Dispose(); mutex.Dispose(); throw; }
     });
 
     private static bool? Alive(int pid,long birth)
@@ -65,28 +71,66 @@ internal sealed partial class Vault
     }
 
     internal JsonObject WatcherStatus() => Guard(() => {
+        string session=WatchSession();
+        if (WatchFeed.Read(session) is { } live) return live;
         using var c=Open();
-        using var cmd=Statement(c,null,"SELECT workspace,pid,birth,stopped,captured,skipped,busy,oversize FROM watchers WHERE session=$s",("$s",WatchSession()));
+        using var cmd=Statement(c,null,"SELECT workspace,captured,skipped,busy,oversize FROM watchers WHERE session=$s",("$s",session));
         using var r=cmd.ExecuteReader();
         if (!r.Read()) return new JsonObject { ["state"]="stopped",["running"]=false };
-        bool? alive=r.GetBoolean(3) ? false : Alive(r.GetInt32(1),r.GetInt64(2));
         return new JsonObject {
-            ["state"]=alive switch { true=>"running",false=>"stopped",null=>"unknown" }, ["running"]=alive,
-            ["workspace"]=r.GetString(0),["captured"]=r.GetInt64(4),["skipped"]=r.GetInt64(5),
-            ["busy"]=r.GetInt64(6),["oversize"]=r.GetInt64(7)
+            ["state"]="stopped",["running"]=false,["workspace"]=r.GetString(0),
+            ["captured"]=r.GetInt64(1),["skipped"]=r.GetInt64(2),["busy"]=r.GetInt64(3),["oversize"]=r.GetInt64(4)
         };
     });
+
+    // A session can use several private vault roots. Publish the live owner and counters without
+    // disclosing paths or copying payloads across those vaults. Windows releases the map on exit.
+    internal sealed class WatchFeed : IDisposable
+    {
+        private readonly MemoryMappedFile map;
+        private readonly MemoryMappedViewAccessor view;
+        private static string Name(string session)=>@"Local\AgentClipboard.Watcher.Info."+session;
+        internal WatchFeed(string session,string workspace)
+        {
+            map=MemoryMappedFile.CreateOrOpen(Name(session),128);
+            try { view=map.CreateViewAccessor(); }
+            catch { map.Dispose(); throw; }
+            var name=Encoding.ASCII.GetBytes(workspace);
+            view.Write(0,0);
+            Totals(0,0,0,0);
+            view.WriteArray(48,name,0,name.Length);
+            view.Write(0,name.Length);
+        }
+        internal void Totals(long captured,long skipped,long busy,long oversize)
+        { view.Write(8,captured); view.Write(16,skipped); view.Write(24,busy); view.Write(32,oversize); }
+        internal static JsonObject? Read(string session)
+        {
+            try
+            {
+                using var map=MemoryMappedFile.OpenExisting(Name(session),MemoryMappedFileRights.Read);
+                using var view=map.CreateViewAccessor(0,128,MemoryMappedFileAccess.Read);
+                int length=view.ReadInt32(0);
+                if (length is <1 or >64) return null;
+                var bytes=new byte[length]; view.ReadArray(48,bytes,0,length);
+                return new JsonObject { ["state"]="running",["running"]=true,["workspace"]=Encoding.ASCII.GetString(bytes),
+                    ["captured"]=view.ReadInt64(8),["skipped"]=view.ReadInt64(16),["busy"]=view.ReadInt64(24),["oversize"]=view.ReadInt64(32) };
+            }
+            catch (FileNotFoundException) { return null; }
+        }
+        public void Dispose() { view.Write(0,0); view.Dispose(); map.Dispose(); }
+    }
 
     internal sealed class WatcherRegistration : IDisposable
     {
         private readonly Vault vault;
         private readonly Mutex claim;
+        private readonly WatchFeed feed;
         private readonly string session,nonce;
         private long captured,skipped,busy,oversize;
         private bool disposed;
-        internal WatcherRegistration(Vault vault,Mutex claim,string session,string nonce)
+        internal WatcherRegistration(Vault vault,Mutex claim,WatchFeed feed,string session,string nonce)
         {
-            this.vault=vault; this.claim=claim; this.session=session; this.nonce=nonce;
+            this.vault=vault; this.claim=claim; this.feed=feed; this.session=session; this.nonce=nonce;
         }
 
         internal void Record(string outcome)
@@ -103,7 +147,8 @@ internal sealed partial class Vault
                         outcome.Contains("size",StringComparison.OrdinalIgnoreCase) ||
                         outcome.Contains("large",StringComparison.OrdinalIgnoreCase) || outcome=="quota_exceeded") oversize++;
                 }
-                Persist(false);
+                feed.Totals(captured,skipped,busy,oversize);
+                TryPersist(false);
             }
         }
         private void Persist(bool stopped) => Guard(() => {
@@ -112,14 +157,20 @@ internal sealed partial class Vault
                 ("$c",captured),("$n",skipped),("$b",busy),("$o",oversize),("$stop",stopped),("$s",session),("$id",nonce));
             return true;
         });
+        private void TryPersist(bool stopped)
+        {
+            try { Persist(stopped); }
+            catch (ClipError e) when (e.Code is "storage_busy" or "disk_full")
+            { /* The live counters remain readable. A later observation flushes all four totals. */ }
+        }
         public void Dispose()
         {
             lock (this)
             {
                 if (disposed) return;
                 disposed=true;
-                try { Persist(true); }
-                finally { claim.Dispose(); }
+                try { TryPersist(true); }
+                finally { feed.Dispose(); claim.Dispose(); }
             }
         }
     }

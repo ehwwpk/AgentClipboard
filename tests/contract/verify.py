@@ -21,6 +21,9 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from PIL import Image
 import psutil
+import win32api
+import win32con
+import win32security
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
 from witness import Witness, Process, files as file_drop, text, private_desktop, seq as native_sequence
@@ -112,6 +115,22 @@ class Contract:
 
                     child = next(p for p in psutil.Process().children(recursive=True)
                                  if p.name().casefold() == self.exe.name.casefold())
+                    process_handle=win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION,False,child.pid)
+                    try:
+                        access=win32security.OpenProcessToken(process_handle,win32con.TOKEN_QUERY)
+                        try:
+                            elevated=win32security.GetTokenInformation(access,win32security.TokenElevation)
+                            level,_=win32security.GetTokenInformation(access,win32security.TokenIntegrityLevel)
+                            rid=level.GetSubAuthority(level.GetSubAuthorityCount()-1)
+                        finally: access.Close()
+                    finally: process_handle.Close()
+                    self.details["server_token"]={"elevated":bool(elevated),"integrity_rid":rid}
+                    self.check("packaged server runs with non-elevated standard user rights", elevated==0 and rid<=0x2000)
+                    runtime_modules={"coreclr.dll","hostfxr.dll","hostpolicy.dll"}
+                    loaded={Path(m.path).name.lower():Path(m.path).resolve() for m in child.memory_maps()
+                            if Path(m.path).name.lower() in runtime_modules}
+                    self.check("all CLR host libraries load from the portable directory",
+                               set(loaded)==runtime_modules and all(path.parent==self.exe.parent for path in loaded.values()))
                     stop = threading.Event()
                     observations = {"samples":0,"endpoints":0,"remote_endpoints":0,"listener_samples":0}
                     def monitor():

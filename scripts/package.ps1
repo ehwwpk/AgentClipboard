@@ -6,7 +6,7 @@ if (!$OutputDirectory) { $OutputDirectory = Join-Path $repo 'artifacts' }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 [IO.Directory]::CreateDirectory($OutputDirectory) | Out-Null
 $dotnet = Join-Path $repo '.tools\dotnet\dotnet.exe'
-if (!(Test-Path -LiteralPath $dotnet)) { $dotnet = (Get-Command dotnet -CommandType Application).Source }
+if (!(Test-Path -LiteralPath $dotnet)) { $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source }
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
 $project = Join-Path $repo 'src\AgentClip'

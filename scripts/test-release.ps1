@@ -13,9 +13,9 @@ $extraction=Join-Path (Split-Path $zip -Parent) ('Extracted Release '+[guid]::Ne
 [IO.Compression.ZipFile]::ExtractToDirectory($zip,$extraction)
 $release=Join-Path $extraction 'AgentClipboard'
 $exe=Join-Path $release 'agentclip.exe'
-$python=(Get-Command python -CommandType Application).Source
+$python=(Get-Command python -CommandType Application | Select-Object -First 1).Source
 $dotnet=Join-Path $repo '.tools\dotnet\dotnet.exe'
-if (!(Test-Path -LiteralPath $dotnet)) { $dotnet=(Get-Command dotnet -CommandType Application).Source }
+if (!(Test-Path -LiteralPath $dotnet)) { $dotnet=(Get-Command dotnet -CommandType Application | Select-Object -First 1).Source }
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $env:DOTNET_NOLOGO='1'
 function Run-Check([string]$program,[string[]]$paramsForCheck) {
@@ -37,6 +37,7 @@ try {
         Run-Check $python @('tests/station.py','--',$python,"tests/$suite/verify.py",$exe,'--report',(Report-Path $suite))
     }
     Run-Check $python @('tests/contract/onboarding.py',$exe,'--report',(Report-Path 'contract-codex'))
+    Run-Check $python @('tests/portable/verify.py',$exe,'--report',(Report-Path 'portable'))
     Run-Check $python @('tests/station.py','--',$dotnet,'run','--project','tests/files/FaultChecks.csproj','--no-build','-c','Release','--',(Report-Path 'file-faults'))
     Run-Check $python @('tests/station.py','--',$dotnet,'run','--project','tests/native/WorkerChecks.csproj','--no-build','-c','Release','--','--private-station')
     $record=[ordered]@{ zip=[IO.Path]::GetFileName($zip);zip_sha256=$hash
