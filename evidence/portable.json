@@ -1,0 +1,33 @@
+{
+  "passed": [
+    "OS-verified AppContainer token with zero network capabilities",
+    "stdio startup in network-isolated process",
+    "all six tools discovered offline",
+    "loaded CoreCLR and host modules resolve inside the extracted release",
+    "clean EOF and silent stderr",
+    "disposable AppContainer profile and release copy removed"
+  ],
+  "failures": [],
+  "storage": {
+    "status": "unavailable_in_appcontainer",
+    "code": "vault_unavailable"
+  },
+  "os": "Windows-11-10.0.26200-SP0",
+  "python": "3.12.10",
+  "pywin32": "311",
+  "child_path": "Windows System32 only",
+  "input": "portable directory copied into a fresh path containing spaces",
+  "exe_sha256": "d3e1d6ffe1866b712853c21ca925eec02c09747230a59e9dfa2022aa78beb53e",
+  "managed_sha256": "40f4cdf43d69dff62bd5d8c9ec82c79eadb55cf3b621cd145614f376ff982360",
+  "token": {
+    "token_is_appcontainer": true,
+    "capability_count": 0,
+    "profile_sid_verified": true
+  },
+  "package_native_modules": {
+    "hostfxr.dll": true,
+    "hostpolicy.dll": true,
+    "coreclr.dll": true,
+    "agentclip.dll": true
+  }
+}

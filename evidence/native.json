@@ -1,0 +1,132 @@
+{
+  "passed": [
+    "status leaves clipboard sequence untouched",
+    "doctor leaves clipboard sequence untouched",
+    "real WM_PASTE native edit after writer exit, Unicode CRLF spaces",
+    "post-stage observation returned",
+    "post-close sequence accepted by a new process",
+    "explicit recapture of staged item rejected",
+    "zero CanUploadToCloudClipboard",
+    "zero CanIncludeInClipboardHistory",
+    "history exclusion marker",
+    "empty Unicode text",
+    "stale stage preserves clipboard",
+    "clipboard contention distinguished from no-change",
+    "embedded NUL rejected",
+    "unknown-only rejected",
+    "mixed unknown strict rejection and partial receipt",
+    "CanIncludeInClipboardHistory checked before invalid source text",
+    "ExcludeClipboardContentFromMonitorProcessing checked before invalid source text",
+    "protected delayed owner never receives WM_RENDERFORMAT",
+    "unobservable change returns without forcing delayed data",
+    "unprotected source receives a real WM_RENDERFORMAT",
+    "delayed-render capture survives producer exit",
+    "independent cloud-only source allowed and re-staged restricted",
+    "UTF-8 HTML exact bytes and plain-text companion",
+    "HTML-only narrowing",
+    "text-only narrowing",
+    "HTML -1 context offsets",
+    "HTML byte offset in multibyte character rejected",
+    "png_only source dimensions",
+    "png_only PNG recipient pixels",
+    "png_only DIBV5 recipient pixels",
+    "png_only original PNG hash",
+    "mixed_pixels source dimensions",
+    "mixed_pixels PNG recipient pixels",
+    "mixed_pixels DIBV5 recipient pixels",
+    "mixed_pixels original PNG hash",
+    "mixed pixels text HTML retained in same capture",
+    "padded24_up source dimensions",
+    "padded24_up PNG recipient pixels",
+    "padded24_up DIBV5 recipient pixels",
+    "bgra_up source dimensions",
+    "bgra_up PNG recipient pixels",
+    "bgra_up DIBV5 recipient pixels",
+    "padded24_down source dimensions",
+    "padded24_down PNG recipient pixels",
+    "padded24_down DIBV5 recipient pixels",
+    "bgra_down source dimensions",
+    "bgra_down PNG recipient pixels",
+    "bgra_down DIBV5 recipient pixels",
+    "legacy_bgrx source dimensions",
+    "legacy_bgrx PNG recipient pixels",
+    "legacy_bgrx DIBV5 recipient pixels",
+    "hbitmap_only source dimensions",
+    "hbitmap_only PNG recipient pixels",
+    "hbitmap_only DIBV5 recipient pixels",
+    "four_k source dimensions",
+    "four_k PNG recipient pixels",
+    "four_k DIBV5 recipient pixels",
+    "four_k original PNG hash",
+    "4K composite memory preflight rejects before replacing the clipboard",
+    "bounded real PNG thumbnail",
+    "bomb-sized PNG dimension rejected",
+    "oversize DIB geometry rejected",
+    "DragQueryFileW order and same basenames",
+    "cut source stages copy with originals retained",
+    "reference follows current file",
+    "missing reference leaves current clipboard intact",
+    "snapshot bytes and order after originals deleted",
+    "logical deletion preserves live materialization",
+    "lost-reply replay after clipboard change",
+    "restart golden image bytes",
+    "restart golden text paste",
+    "restart golden image bytes",
+    "watcher off captures nothing",
+    "WM_CLIPBOARDUPDATE stores an allowed copy once",
+    "watcher skips history-protected and sibling-process stages",
+    "rapid notifications stay coalesced and bounded"
+  ],
+  "hashes": {
+    "edit_utf8_sha256": "bdcdb880a73aaedfc02c522a5c98caeb0d555a42dcaa8f39fc4a7052c343a25e",
+    "png_only": {
+      "png_sha256": "8ce3dcbe7dffb991506885997e463ffd635809f6364e9c36cb75dbd9228e4e21",
+      "dib_rgba_sha256": "9e5b648c970337d2205dbfa6f6e4bd8d9740f58b126742a5e33c58c8afeca9e8"
+    },
+    "mixed_pixels": {
+      "png_sha256": "8ce3dcbe7dffb991506885997e463ffd635809f6364e9c36cb75dbd9228e4e21",
+      "dib_rgba_sha256": "9e5b648c970337d2205dbfa6f6e4bd8d9740f58b126742a5e33c58c8afeca9e8"
+    },
+    "padded24_up": {
+      "png_sha256": "74f5e2af0537ca4c529574f2f9a8a6d2981daf174c580de98d487912b8ce596d",
+      "dib_rgba_sha256": "9f3a50163eb03cb9ccdd812ae23871226ad23faf71b0e0c93cffbd9b4de41cc6"
+    },
+    "bgra_up": {
+      "png_sha256": "7113cea3cb1207093a4bad36a0da90dba7294ddcde9bbb44d06f570836e5c382",
+      "dib_rgba_sha256": "9e5b648c970337d2205dbfa6f6e4bd8d9740f58b126742a5e33c58c8afeca9e8"
+    },
+    "padded24_down": {
+      "png_sha256": "74f5e2af0537ca4c529574f2f9a8a6d2981daf174c580de98d487912b8ce596d",
+      "dib_rgba_sha256": "9f3a50163eb03cb9ccdd812ae23871226ad23faf71b0e0c93cffbd9b4de41cc6"
+    },
+    "bgra_down": {
+      "png_sha256": "7113cea3cb1207093a4bad36a0da90dba7294ddcde9bbb44d06f570836e5c382",
+      "dib_rgba_sha256": "9e5b648c970337d2205dbfa6f6e4bd8d9740f58b126742a5e33c58c8afeca9e8"
+    },
+    "legacy_bgrx": {
+      "png_sha256": "74f5e2af0537ca4c529574f2f9a8a6d2981daf174c580de98d487912b8ce596d",
+      "dib_rgba_sha256": "9f3a50163eb03cb9ccdd812ae23871226ad23faf71b0e0c93cffbd9b4de41cc6"
+    },
+    "hbitmap_only": {
+      "png_sha256": "74f5e2af0537ca4c529574f2f9a8a6d2981daf174c580de98d487912b8ce596d",
+      "dib_rgba_sha256": "9f3a50163eb03cb9ccdd812ae23871226ad23faf71b0e0c93cffbd9b4de41cc6"
+    },
+    "four_k": {
+      "png_sha256": "638cb70b1081cd4d6de584f31063d8d4707d460309cf1b8a874086820843b361",
+      "dib_rgba_sha256": "aeb5d1bcde9879068bac479c71dba12e6fe9ca6a32aa272f506c639b67c5f5bb"
+    },
+    "snapshot_files_sha256": [
+      "c4196e6fd9ce1470556533c1b32054fffa2c8b1ca83f4e88d15915997e3dedbe",
+      "6ff92159af9c90cd7c5a2b190a6fc060d5b6ea977c88cacf4db7a54639beb298"
+    ]
+  },
+  "failed": [],
+  "exe_sha256": "d3e1d6ffe1866b712853c21ca925eec02c09747230a59e9dfa2022aa78beb53e",
+  "managed_sha256": "40f4cdf43d69dff62bd5d8c9ec82c79eadb55cf3b621cd145614f376ff982360",
+  "os": "Windows-11-10.0.26200-SP0",
+  "python": "3.12.10",
+  "pywin32": "311",
+  "Pillow": "12.2.0",
+  "station": "private Windows window station and disposable desktop",
+  "child_path": "Windows System32 only"
+}

@@ -26,14 +26,14 @@ function Save-Json([string]$FileName, $Object) {
 }
 function License([string]$Id) {
     switch ($Id) {
-        'LicenseRef-DotNet-Library' { return @{license=@{name='Microsoft .NET Library License';url='https://dotnet.microsoft.com/en-us/dotnet_library_license.htm'}} }
-        'LicenseRef-Windows-SDK' { return @{license=@{name='Microsoft Windows SDK License';url='https://learn.microsoft.com/en-us/legal/windows-sdk/license'}} }
-        'LicenseRef-SQLite-Public-Domain' { return @{license=@{name='SQLite public-domain dedication';url='https://www.sqlite.org/copyright.html'}} }
+        'LicenseRef-DotNet-Library' { return @{license=[ordered]@{name='Microsoft .NET Library License';url='https://dotnet.microsoft.com/en-us/dotnet_library_license.htm'}} }
+        'LicenseRef-Windows-SDK' { return @{license=[ordered]@{name='Microsoft Windows SDK License';url='https://learn.microsoft.com/en-us/legal/windows-sdk/license'}} }
+        'LicenseRef-SQLite-Public-Domain' { return @{license=[ordered]@{name='SQLite public-domain dedication';url='https://www.sqlite.org/copyright.html'}} }
         { $_ -in 'MIT','Apache-2.0' } { return @{license=@{id=$Id}} }
         default { throw "Review the license expression before packaging: $Id" }
     }
 }
-function Property([string]$Name,[string]$Value) { return @{name=$Name;value=$Value} }
+function Property([string]$Name,[string]$Value) { return [ordered]@{name=$Name;value=$Value} }
 
 $destination = Join-Path $publish 'LICENSES'
 [IO.Directory]::CreateDirectory($destination) | Out-Null
@@ -112,9 +112,9 @@ foreach ($key in $keys) {
         $properties.Add((Property 'agentclipboard:nuget-locked-content-sha512-base64' $resolvedLock[$key]))
     }
     $component = [ordered]@{type=if ($pack) {'framework'} else {'library'};'bom-ref'=$purl;name=$id;version=$version;
-        purl=$purl;supplier=@{name=[string]$meta.authors};licenses=$licenses;hashes=@(@{alg='SHA-512';content=$archiveHash});
-        externalReferences=@(@{type='distribution';url="https://www.nuget.org/packages/$id/$version"},
-            @{type='vcs';url=[string]$meta.repository.url})}
+        purl=$purl;supplier=@{name=[string]$meta.authors};licenses=$licenses;hashes=@([ordered]@{alg='SHA-512';content=$archiveHash});
+        externalReferences=@([ordered]@{type='distribution';url="https://www.nuget.org/packages/$id/$version"},
+            [ordered]@{type='vcs';url=[string]$meta.repository.url})}
     if ($meta.copyright) { $component.copyright=[string]$meta.copyright }
     if ($meta.repository.commit) { $properties.Add((Property 'agentclipboard:source-commit' $meta.repository.commit)) }
     if ($pack) { $properties.Add((Property 'agentclipboard:windows-file-licenses' 'See the native file components and BINARY-INVENTORY.json for Microsoft binary exceptions.')) }
@@ -179,7 +179,7 @@ $engineVersion,$sourceId = [AgentClipboardPackaging.SQLiteVersion]::Read((Join-P
 $engineRef = "pkg:generic/sqlite@$engineVersion"
 $entries.Add([ordered]@{type='library';'bom-ref'=$engineRef;name='SQLite engine';version=$engineVersion;purl=$engineRef;
     licenses=@(License 'LicenseRef-SQLite-Public-Domain');properties=@(Property 'agentclipboard:sqlite-source-id' $sourceId);
-    externalReferences=@(@{type='website';url='https://www.sqlite.org/'})})
+    externalReferences=@([ordered]@{type='website';url='https://www.sqlite.org/'})})
 $relations[$engineRef]=[Collections.Generic.HashSet[string]]::new()
 $null=$relations[$refFor['SQLitePCLRaw.lib.e_sqlite3']].Add($engineRef)
 
@@ -208,13 +208,13 @@ foreach ($file in $codeFiles) {
         $license=$exceptions[$relative]
         $fileRef="urn:agentclipboard:windows-file:$relative"
         $entries.Add([ordered]@{type='file';'bom-ref'=$fileRef;name=$relative;version=$version;
-            hashes=@(@{alg='SHA-256';content=$digest});licenses=@(License $license)})
+            hashes=@([ordered]@{alg='SHA-256';content=$digest});licenses=@(License $license)})
         $relations[$fileRef]=[Collections.Generic.HashSet[string]]::new()
         $null=$relations[$owner].Add($fileRef)
     }
     $row=[ordered]@{path=$relative;sha256=$digest;bytes=$file.Length;component=$ids[$owner].name;version=$ids[$owner].version;license=$license}
     if ($version) { $row.fileVersion=$version }
-    if ($relative -eq 'e_sqlite3.dll') { $row.embeddedEngine=@{version=$engineVersion;sourceId=$sourceId;license='LicenseRef-SQLite-Public-Domain'} }
+    if ($relative -eq 'e_sqlite3.dll') { $row.embeddedEngine=[ordered]@{version=$engineVersion;sourceId=$sourceId;license='LicenseRef-SQLite-Public-Domain'} }
     $binaries.Add($row)
 }
 $graph=foreach ($ref in ($relations.Keys | Sort-Object)) { [ordered]@{ref=$ref;dependsOn=@($relations[$ref] | Sort-Object)} }

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$ZipPath, [string]$EvidenceDirectory)
+param([string]$ZipPath, [string]$EvidenceDirectory, [string]$ExtractionDirectory)
 $ErrorActionPreference='Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 if (!$ZipPath) { $ZipPath=Join-Path $repo 'artifacts\AgentClipboard-1.0.0-win-x64.zip' }
@@ -9,7 +9,10 @@ $expected=((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 $hash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($hash -ne $expected) { throw 'Release checksum mismatch' }
 [IO.Directory]::CreateDirectory($EvidenceDirectory) | Out-Null
-$extraction=Join-Path (Split-Path $zip -Parent) ('Extracted Release '+[guid]::NewGuid().ToString('N'))
+$extraction=if ($ExtractionDirectory) { [IO.Path]::GetFullPath($ExtractionDirectory) } else {
+    Join-Path (Split-Path $zip -Parent) ('Extracted Release '+[guid]::NewGuid().ToString('N'))
+}
+if (Test-Path -LiteralPath $extraction) { throw 'Choose a new extraction directory.' }
 [IO.Compression.ZipFile]::ExtractToDirectory($zip,$extraction)
 $release=Join-Path $extraction 'AgentClipboard'
 $exe=Join-Path $release 'agentclip.exe'
@@ -34,13 +37,19 @@ try {
     Run-Check $python @('scripts/check_inventory.py',$release,'--evidence',(Report-Path 'inventory'))
     Run-Check $python @('tests/storage/verify.py',$exe,'--evidence',(Report-Path 'storage'))
     foreach ($suite in @('files','native','contract','desktop')) {
-        Run-Check $python @('tests/station.py','--',$python,"tests/$suite/verify.py",$exe,'--report',(Report-Path $suite))
+        $targetArgs = if ($suite -eq 'native') { @('--exe',$exe) } else { @($exe) }
+        Run-Check $python (@('tests/station.py','--',$python,"tests/$suite/verify.py") + @($targetArgs) + @('--report',(Report-Path $suite)))
     }
     Run-Check $python @('tests/contract/onboarding.py',$exe,'--report',(Report-Path 'contract-codex'))
-    Run-Check $python @('tests/portable/verify.py',$exe,'--report',(Report-Path 'portable'))
+    Run-Check $python @('tests/portable/verify.py','--exe',$exe,'--report',(Report-Path 'portable'))
     Run-Check $python @('tests/station.py','--',$dotnet,'run','--project','tests/files/FaultChecks.csproj','--no-build','-c','Release','--',(Report-Path 'file-faults'))
-    Run-Check $python @('tests/station.py','--',$dotnet,'run','--project','tests/native/WorkerChecks.csproj','--no-build','-c','Release','--','--private-station')
-    $record=[ordered]@{ zip=[IO.Path]::GetFileName($zip);zip_sha256=$hash
+    $workerOutput=@(Run-Check $python @('tests/station.py','--',$dotnet,'run','--project','tests/native/WorkerChecks.csproj','--no-build','-c','Release','--','--private-station'))
+    $workerCases=@($workerOutput | Where-Object { $_ -like 'PASS *' } | ForEach-Object { $_.Substring(5) })
+    if ($workerCases.Count -eq 0) { throw 'The native worker suite produced no case receipts' }
+    [ordered]@{status='passed';passed=$workerCases.Count;cases=$workerCases} | ConvertTo-Json |
+        Set-Content -LiteralPath (Report-Path 'worker-faults') -Encoding utf8NoBOM
+    $record=[ordered]@{ zip=[IO.Path]::GetFileName($zip);zip_sha256=$hash;zip_bytes=(Get-Item -LiteralPath $zip).Length
+        assembly_product_version=(Get-Item -LiteralPath (Join-Path $release 'agentclip.dll')).VersionInfo.ProductVersion
         executable_sha256=(Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()
         managed_sha256=(Get-FileHash -LiteralPath (Join-Path $release 'agentclip.dll')).Hash.ToLowerInvariant()
         windows_build=[Environment]::OSVersion.Version.ToString();release_suites='passed' }

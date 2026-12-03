@@ -1,0 +1,20 @@
+{
+  "tier": "file-faults",
+  "passed": 13,
+  "failed": 0,
+  "checks": [
+    "actual free-space probe rejects an impossible reservation",
+    "snapshot refuses a concurrent writer",
+    "offline file rejected at handle metadata check",
+    "disk-full during the second materialized file fails prepublication",
+    "failure leaves the native clipboard sequence unchanged",
+    "failed materialization leaves the slot binding intact",
+    "partial reservation marked for recovery",
+    "failed write reclaimed on next cleanup",
+    "pre-existing shared folder cannot receive plaintext snapshots",
+    "a publication pin fences concurrent expiry",
+    "fenced deletion retains its durable reservation",
+    "closing the pin renews the promised lifetime",
+    "cancelled path capture does no subsequent I/O"
+  ]
+}
