@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/AgentClip/Storage/*.cs" Link="Storage/%(Filename)%(Extension)" />
+    <Compile Include="../../src/AgentClip/Domain.cs;../../src/AgentClip/Arguments.cs;../../src/AgentClip/Policy.cs" Link="App/%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="[10.0.15]" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="[2.1.14]" />
+    <PackageReference Include="SQLitePCLRaw.core" Version="[2.1.14]" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="[10.0.15]" />
+  </ItemGroup>
+</Project>

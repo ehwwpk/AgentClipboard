@@ -1,0 +1,111 @@
+# AgentClipboard for Windows
+
+Copy an item once and give it a name. Call `clip_save` immediately after Copy. When you need it again, focus the destination, call `clip_stage`, then Paste. A **slot** is a name such as `stone_albedo`. A **clip ID** identifies an immutable capture. Both survive restarting the agent.
+
+```text
+UI: Copy Image on the first texture
+clip_save({"slot":"stone_albedo"})
+UI: Copy the second texture
+clip_save({"slot":"stone_normal"})
+UI: Ctrl+C on the selected prompt
+clip_save({"slot":"generation_prompt"})
+UI: Ctrl+C on two selected files in Explorer
+clip_save({"slot":"mesh_files"})
+UI: Focus the destination image field
+clip_stage({"ref":"stone_albedo"})
+UI: Ctrl+V and verify the image appeared
+```
+
+To paste the meshes, focus the receiving folder, stage `mesh_files` and paste. Stage the same texture again before each later paste. Check the destination's pixels, text or copied files. A staging receipt confirms the Windows write. Dimensions and file counts help identify captures. If two textures are hard to distinguish, request `clip_read({"ref":"stone_albedo","view":"thumbnail"})`. The ordinary path sends only metadata to the agent.
+
+## Unzip and register
+
+Use Windows 11 x64 and run the MCP client under the same signed-in Windows user and desktop as the applications it controls. Put the release ZIP and its matching `.sha256` file in the same directory. Run in PowerShell from that directory.
+
+```powershell
+$zip = Get-Item '.\AgentClipboard-1.0.0-win-x64.zip'
+$expected = ((Get-Content "$($zip.FullName).sha256" -Raw).Trim() -split '\s+')[0]
+if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
+Expand-Archive -LiteralPath $zip.FullName -DestinationPath .
+$agentClipExe = (Resolve-Path '.\AgentClipboard\agentclip.exe').Path
+& $agentClipExe doctor
+codex mcp add agentclipboard -- "$agentClipExe" serve --workspace capture-kingdom
+codex mcp list
+```
+
+Start a new local Codex chat, or reconnect its MCP client. The registered server name can prefix tools, for example `mcp__agentclipboard__clip_save`. The executable includes its .NET runtime and dependencies. Installation and normal use work without administrator rights. This release ZIP is unsigned.
+
+### Pair the actual UI driver
+
+1. Call `clip_status({})` and keep its `sequence`. In a disposable text field, enter a unique phrase such as `pair-<fresh UUID>-石`, select all, and Copy with the intended UI driver.
+2. Call `clip_save` with a fresh disposable `slot`, the observed `after_sequence`, and `expect_kind:"text"`. Use `clip_read` with `view:"text"` to compare the phrase.
+3. Copy a different phrase. Focus a second empty field, stage the first slot, and Paste. Compare the entire result. Remove the slot with `clip_drop`, then drop the returned ID to reclaim the test clip.
+
+This two-way check detects clipboard isolation in browsers, remote sessions or virtual machines. An agent controlling a cloud browser needs a driver operating the same desktop as the local server. For a destination offering a file picker, supply the local path when it is already known. Type directly into a normal text input when that completes the task.
+
+### PowerShell without MCP
+
+```powershell
+# Run immediately after Copy.
+& $agentClipExe save stone_albedo --workspace capture-kingdom
+# Focus the receiving application, stage, then use its Paste command.
+& $agentClipExe stage stone_albedo --workspace capture-kingdom
+# Direct text goes into storage without changing the Windows clipboard.
+'{"slot":"caption","text":"Stone study"}' | & $agentClipExe call clip_save --workspace capture-kingdom
+```
+
+`call <tool>` reads one UTF-8 JSON object. Receipts go to stdout. An unsuccessful command exits with status 1. The thumbnail form returns one image block. `serve` reserves stdout for MCP. For other clients see [the example stdio configuration](examples/stdio.json).
+
+### Equivalent Codex configuration
+
+Use the actual absolute extraction path.
+
+```toml
+[mcp_servers.agentclipboard]
+command = 'C:\Tools\AgentClipboard\agentclip.exe'
+args = ["serve", "--workspace", "capture-kingdom"]
+```
+
+## Six tools
+
+| Tool | Common call | Result |
+| --- | --- | --- |
+| `clip_save` | `{"slot":"stone_albedo"}` | Captures supported clipboard formats. An unnamed save returns an ID. |
+| `clip_stage` | `{"ref":"mesh_files","as":"files"}` | Publishes the supported bundle or a selected kind. Returns actual formats and an observation when available. |
+| `clip_list` | `{"prefix":"stone","scope":"named"}` | Lists labels, IDs, sizes and kinds. Search and pagination are optional. |
+| `clip_read` | `{"ref":"generation_prompt","view":"text","offset":0,"limit":256}` | Returns the requested preview. The default view shows metadata. |
+| `clip_drop` | `{"ref":"stone_normal"}` | Detaches the name and returns the ID. Dropping an unbound ID deletes the stored clip. |
+| `clip_status` | `{}` | Reports workspace, limits, vault usage, clipboard sequence and watcher state. |
+
+**Replace intentionally.** Read the slot metadata to obtain its current ID. Pass that ID as `if_current` on a new `clip_save` for the same slot. If another agent replaced it first, the call returns `slot_conflict` and the current binding. A former ID remains usable within history retention. Add a second name to retained data with `clip_save({"slot":"stone_backup","from_id":"<actual clip ID>"})`. Use `if_current` to guard a name removal as well.
+
+**Copy timing.** Observe `clip_status` before pressing Copy. Pass `after_sequence` and optionally `wait_ms` or `expect_kind` to the save. A changed sequence means some application wrote to this station. Check the receipt before advancing to the next source. An optional `if_sequence` on stage protects against overwriting a newly changed clipboard. No process reserves a future paste.
+
+**Retrying.** Add a unique `request_id` to a save before sending it. Repeat the exact arguments after a lost reply. For 24 hours the service returns the original receipt, with replay and current availability information. Changing an argument requires a fresh key.
+
+**Files and pixels.** Copying a PNG in Explorer produces files. “Copy image” in a browser normally produces pixels. Reference clips use the current contents at each path. An edited source therefore yields the edited file. A missing reference fails before staging. Explicit snapshots freeze file bytes. Their materialized copies exist in plaintext in the private vault staging directory for at least 24 hours after staging. Read file names with `view:"files"`. Add `full_paths:true` only for a reference clip when paths are needed.
+
+### Optional trusted import root
+
+Explorer reference capture works out of the box. Direct path inputs, image imports and file snapshots require a local folder chosen by the person launching the server.
+
+```powershell
+# Choose an existing local folder containing the exports you want to import.
+$imports = (Resolve-Path 'C:\Art Imports').Path
+codex mcp add agentclipboard -- "$agentClipExe" serve --workspace capture-kingdom --allow-root "$imports"
+@{slot='mesh_archive';files=@((Join-Path $imports 'stone.fbx'));file_mode='snapshot'} |
+    ConvertTo-Json -Compress | & $agentClipExe call clip_save --workspace capture-kingdom --allow-root "$imports"
+```
+
+Use `image_path` with a PNG to import pixels. An Explorer snapshot uses `{"slot":"mesh_archive","file_mode":"snapshot"}` immediately after Copy. Directories can be referenced. Snapshots require regular local files. The file manager rejects network drives, UNC and device paths, alternate streams, SUBST drives, reparse points and offline/recall files. Normal drive-letter paths and local `\\?\C:\...` file paths are supported. Source files and their original names stay intact.
+
+## History, privacy and removal
+
+Named slots persist. Unnamed captures, detached versions and watcher items default to seven days and 200 entries per workspace. For an opt-in history, run `agentclip watch --workspace capture-kingdom` in a separate terminal. Stop it with Ctrl+C. One watcher can own a Windows logon/session. It records allowed clipboard changes on a best-effort basis. A rapid series of copies can be coalesced.
+
+Payloads, paths, file names and request receipts use Windows current-user DPAPI. Workspace and slot names, sizes, kinds, dimensions and timestamps are visible local metadata. An application running as you can access your clipboard and may be able to decrypt your vault. History opt-outs block both explicit and automatic capture. Staged items carry Windows history and cloud opt-outs. A saved ID is the supported way to alias a staged clip. Logical deletion does not guarantee forensic erasure.
+
+Remove the client registration with `codex mcp remove agentclipboard`. Stop any watcher and close clients. To remove local data intentionally, use Explorer to inspect `%LOCALAPPDATA%\AgentClipboard` (or the custom `--data-dir`). Deleting that directory removes all workspaces and materialized copies. Allow outstanding pastes and promised file leases to finish first. The extracted executable folder is independent of the vault.
+
+See [contract and limits](docs/contract.md) for error recovery, configuration, search and fidelity details. The source checkout carries the release report and raw receipts in `evidence/`. [Build and verification instructions](docs/development.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+

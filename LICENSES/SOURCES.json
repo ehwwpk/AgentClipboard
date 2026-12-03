@@ -1,0 +1,92 @@
+[
+  {
+    "file": "DotNet-Library-License.txt",
+    "sha256": "7f6839a61ce892b79c6549e2dc5a81fdbd240a0b260f8881216b45b7fda8b45d",
+    "source": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip :: LICENSE.txt"
+  },
+  {
+    "file": "DotNet-MIT.txt",
+    "sha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+    "source": "https://www.nuget.org/packages/Microsoft.NETCore.App.Runtime.win-x64/10.0.15 :: LICENSE.TXT"
+  },
+  {
+    "file": "DotNet-Runtime-THIRD-PARTY-NOTICES.txt",
+    "sha256": "6d15e10a101c6bfff2ab4429ed061bf76c456fc4b23ad6b03e0d0f8377148a21",
+    "source": "https://www.nuget.org/packages/Microsoft.NETCore.App.Runtime.win-x64/10.0.15 :: THIRD-PARTY-NOTICES.TXT"
+  },
+  {
+    "file": "DotNet-Windows-licensing.md",
+    "sha256": "3bdf7142d570f11780d1a5fcb6cbe47f5cf4a15bc634acf8db93fe3be8837119",
+    "source": "https://raw.githubusercontent.com/dotnet/core/6c25b9da384e8d8a16fd12c79da8a8aa6bdfc6a1/license-information-windows.md"
+  },
+  {
+    "file": "EFCore-LICENSE.txt",
+    "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+    "source": "https://raw.githubusercontent.com/dotnet/dotnet/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/src/efcore/LICENSE.txt"
+  },
+  {
+    "file": "Extensions-AI-LICENSE.txt",
+    "sha256": "47f0ad8ba753eae5de6178291cd8f38bbb42d2368b177f8e11714ad17c701275",
+    "source": "https://raw.githubusercontent.com/dotnet/extensions/25f07afa51034e37b334210642d7dc5f191c142d/LICENSE"
+  },
+  {
+    "file": "Extensions-AI-THIRD-PARTY-NOTICES.txt",
+    "sha256": "07f3e74329ed32ac9229a75ae994b98b30aadb1d9947eee926eed3d3fc4cf0c6",
+    "source": "https://raw.githubusercontent.com/dotnet/extensions/25f07afa51034e37b334210642d7dc5f191c142d/THIRD-PARTY-NOTICES.TXT"
+  },
+  {
+    "file": "Extensions-Runtime-THIRD-PARTY-NOTICES.txt",
+    "sha256": "66f1d4e44973185519bb4aa8a9718eb22fc7af2cc532e3ae9cfc4c127ee7fc54",
+    "source": "https://raw.githubusercontent.com/dotnet/dotnet/0427b9abbead3fa64c6655eb4290c537397131fa/src/runtime/THIRD-PARTY-NOTICES.TXT"
+  },
+  {
+    "file": "MCP-Apache-2.0.txt",
+    "sha256": "7c6a686d2b34b86ad8c726e0ac4d76903b525f251d73e617f8db3879fa8f11fc",
+    "source": "https://raw.githubusercontent.com/modelcontextprotocol/csharp-sdk/4cbf42ef107763f0bc75c358af8cb2dfe47a769a/LICENSE"
+  },
+  {
+    "file": "MCP-THIRD-PARTY-NOTICES.txt",
+    "sha256": "b9c35f6ab075077d5c2b644fdc58eb5696b8b70f539947f9e1e57331599fc5ce",
+    "source": "https://raw.githubusercontent.com/modelcontextprotocol/csharp-sdk/4cbf42ef107763f0bc75c358af8cb2dfe47a769a/THIRD-PARTY-NOTICES.txt"
+  },
+  {
+    "file": "SQLite-LICENSE.md",
+    "sha256": "ee6af51062b30d532991face5164136ae6f84e265ecf8abe89dc69dac45ca1e7",
+    "source": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.54.0/LICENSE.md"
+  },
+  {
+    "file": "SQLitePCLRaw-Apache-2.0.txt",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "source": "https://raw.githubusercontent.com/ericsink/SQLitePCL.raw/a89750630f7f00038489eb41952c6edd9d189f60/LICENSE.TXT"
+  },
+  {
+    "file": "SQLitePCLRaw-NOTICE.txt",
+    "sha256": "485b276b3d2bfaa26df348e1e5c84df3648981e09b88531a6a53006f0705c24b",
+    "source": "https://raw.githubusercontent.com/ericsink/SQLitePCL.raw/a89750630f7f00038489eb41952c6edd9d189f60/NOTICE.TXT"
+  },
+  {
+    "file": "WPF-THIRD-PARTY-NOTICES.txt",
+    "sha256": "d23dba2fee20c6b59d8f7088ee9ed372459c952a319b7ca90f3eec370cc76eb9",
+    "source": "https://raw.githubusercontent.com/dotnet/dotnet/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/src/wpf/THIRD-PARTY-NOTICES.TXT"
+  },
+  {
+    "file": "Windows-SDK-License.rtf",
+    "sha256": "0f4a26ac9dc50066f8a1bfeaaf3f092d1b9e4791df5487b9f3c31e7c3dc4d7f5",
+    "source": "https://learn.microsoft.com/en-us/legal/windows-sdk/license :: Windows SDK 10.0.26100.0 sdk_license.rtf"
+  },
+  {
+    "file": "Windows-SDK-ThirdParty.rtf",
+    "sha256": "ebb6640a8246b39b70322c5cec9aad7a71e86ea7b86c9c604d3a7f3ff1b30e89",
+    "source": "https://learn.microsoft.com/en-us/legal/windows-sdk/license :: Windows SDK 10.0.26100.0 sdk_third_party_notices.rtf"
+  },
+  {
+    "file": "WindowsDesktop-MIT.txt",
+    "sha256": "a89886665765362eb77e0f8e26602c924520041d1711b2eedc136434fe4d01ab",
+    "source": "https://www.nuget.org/packages/Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.15 :: LICENSE"
+  },
+  {
+    "file": "WindowsForms-THIRD-PARTY-NOTICES.txt",
+    "sha256": "5a412b38efae0b162dc0893b319023f4cd14a8985a0f9f9ae01ac052b37a36eb",
+    "source": "https://raw.githubusercontent.com/dotnet/dotnet/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/src/winforms/THIRD-PARTY-NOTICES.TXT"
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "allow_roots": [],
+  "history_days": 7,
+  "max_history_entries": 200,
+  "max_vault_bytes": 536870912,
+  "max_materialization_bytes": 536870912
+}
+

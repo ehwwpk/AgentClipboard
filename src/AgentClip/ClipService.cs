@@ -1,0 +1,262 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+
+namespace AgentClip;
+
+internal sealed record Reply(JsonObject Data, byte[]? Image = null);
+internal sealed class ClipService(Policy policy) : IDisposable
+{
+    private readonly Lazy<Vault> vault = new(() => new Vault(policy));
+    private readonly Lazy<NativeClipboard> native = new(() => new NativeClipboard(policy));
+    private FileManager Files => new(policy, vault.Value, native.Value);
+    private readonly SemaphoreSlim payloadGate = new(1);
+    private int activeCalls;
+    public void Dispose()
+    {
+        if (native.IsValueCreated) native.Value.Dispose();
+    }
+
+    public async Task<Reply> Call(string name, JsonObject input, CancellationToken ct)
+    {
+        if (Interlocked.Increment(ref activeCalls) > 24)
+        {
+            Interlocked.Decrement(ref activeCalls);
+            return new(Busy().ToJson());
+        }
+        bool entered = false;
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            var a = new Arguments(input);
+            if (name is "clip_save" or "clip_stage" ||
+                name == "clip_read" && a.String("view") is "text" or "files" or "thumbnail" ||
+                name == "clip_list" && a.Has("query"))
+            {
+                if (!await payloadGate.WaitAsync(6000, ct)) throw Busy();
+                entered = true;
+            }
+            return name switch
+            {
+                "clip_save" => new(await Save(a, ct)),
+                "clip_stage" => new(await Stage(a, ct)),
+                "clip_read" => Read(a),
+                "clip_list" => new(List(a)),
+                "clip_drop" => new(Drop(a)),
+                "clip_status" => new(Status(a)),
+                _ => throw ClipError.Argument("Unknown tool. Use one of the six tools returned by tools/list.")
+            };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception e) { return new(Translate(e).ToJson()); }
+        finally
+        {
+            if (entered) payloadGate.Release();
+            Interlocked.Decrement(ref activeCalls);
+        }
+    }
+
+    internal static ClipError Translate(Exception e) => e switch
+    {
+        ClipError domain => domain,
+        SqliteException { SqliteErrorCode: 5 or 6 } => new("storage_busy","Another process is writing to the vault.",
+            "Retry the operation with the same request ID.",true),
+        SqliteException { SqliteErrorCode: 13 } => new("disk_full","The storage volume is full.","Free disk space and retry.",true),
+        SqliteException { SqliteErrorCode: 11 or 26 } => new("storage_corrupt","SQLite could not read the vault.",
+            "Keep the vault intact and recover it from a known-good copy."),
+        UnauthorizedAccessException => new("access_denied","Access to local storage was denied.",
+            "Check the vault or import root permissions for this Windows account."),
+        CryptographicException => new("key_unavailable","Windows could not unlock protected data.",
+            "Open the vault in the Windows profile that created it."),
+        JsonException or ArgumentException or FormatException => ClipError.Argument("The arguments or versioned configuration could not be read."),
+        IOException => new("storage_io","The operation encountered a local I/O failure.",
+            "Check permissions, free space and source availability before retrying.",true),
+        _ => new("internal_error","The operation could not complete.","Run doctor and check the release verification guide.")
+    };
+
+    private static ClipError Busy() => new("server_busy","The local work queue is full.",
+        "Let the current operation finish and retry.",true);
+    private async Task<JsonObject> Save(Arguments a, CancellationToken ct)
+    {
+        a.Only("slot","text","image_path","files","from_id","after_sequence","wait_ms","expect_kind",
+            "require_all_supported","file_mode","if_current","request_id");
+        int sources = new[] { "text","image_path","files","from_id" }.Count(a.Has);
+        if (sources > 1) throw ClipError.Argument("Choose one source or omit source fields to capture the clipboard.");
+        if (sources != 0) a.Without("after_sequence","wait_ms","expect_kind","require_all_supported");
+        if (!a.Has("after_sequence")) a.Without("wait_ms");
+        if (sources != 0 && !a.Has("files")) a.Without("file_mode");
+        string? slot = a.String("slot",64) is string label ? Names.Slot(label) : null;
+        string? current = a.String("if_current",41) is string guard ? Names.Id(guard) : null;
+        if (current != null && slot == null) throw ClipError.Argument("if_current requires a slot.");
+        string? from = a.String("from_id",41) is string id ? Names.Id(id) : null;
+        string? request = a.String("request_id",128);
+        if (request is { Length: 0 } || request?.Any(char.IsControl) == true)
+            throw ClipError.Argument("Use a nonempty request_id of at most 128 characters without control characters.");
+        string canonical = request == null ? "" : a.Canonical();
+        async Task<JsonObject> Execute()
+        {
+            if (request != null && vault.Value.Replay(request, canonical) is { } replay) return replay;
+            ClipData? data = null;
+            var fileMode = a.Choice("file_mode","reference","snapshot") ?? "reference";
+            if (sources == 0)
+            {
+                data = await native.Value.CaptureAsync(a.String("after_sequence"), a.Int("wait_ms",750,0,5000),
+                    a.Choice("expect_kind","text","html","image","files"),a.Bool("require_all_supported"),ct);
+                if (data.Files.Count > 0)
+                {
+                    data.Files = Files.PrepareFiles(data.Files.Select(f => f.Path!), fileMode, false, ct);
+                    data.FileMode = fileMode;
+                }
+                else if (a.Has("file_mode")) throw ClipError.Argument("file_mode requires file content.");
+            }
+            else if (a.Has("text"))
+            {
+                string raw = a.Required("text",Policy.MaxTextInput);
+                int count;
+                try { count = new UTF8Encoding(false,true).GetByteCount(raw); }
+                catch (EncoderFallbackException) { throw ClipError.Argument("Text contains an invalid Unicode scalar."); }
+                if (raw.Contains('\0') || count > Policy.MaxTextInput)
+                    throw ClipError.Argument("Direct text must be valid Unicode without NUL and at most 1 MiB UTF-8.");
+                data = new() { Text = raw.Replace("\r\n","\n").Replace('\r','\n').Replace("\n","\r\n") };
+            }
+            else if (a.Has("files"))
+            {
+                var paths = a.Strings("files", policy.MaxFiles)!;
+                if (paths.Count == 0) throw ClipError.Argument("Provide at least one file.");
+                data = new() { Files = Files.PrepareFiles(paths, fileMode, true, ct), FileMode = fileMode };
+            }
+            else if (a.Has("image_path"))
+            {
+                byte[] png = Files.ReadImage(a.Required("image_path",32767),ct);
+                var size = ImageCodec.ValidatePng(png,policy);
+                data = new() { Png=png, Width=size.Width, Height=size.Height };
+            }
+            ct.ThrowIfCancellationRequested();
+            return vault.Value.Save(data, from, slot, current, request, canonical, ct);
+        }
+        if (request == null) return await Execute();
+        // A named mutex has an owning thread. Keep acquisition/release on that thread, including on abandonment.
+        return await Task.Run(() =>
+        {
+            var key = SHA256.HashData(Encoding.UTF8.GetBytes(policy.DataDir.ToUpperInvariant()+"\n"+policy.Workspace+"\n"+request));
+            using var mutex = new Mutex(false, @"Local\AgentClip.Save." + Convert.ToHexString(key));
+            int acquired;
+            try { acquired = WaitHandle.WaitAny([mutex, ct.WaitHandle],TimeSpan.FromSeconds(12)); }
+            catch (AbandonedMutexException) { acquired = 0; }
+            if (acquired != 0) { ct.ThrowIfCancellationRequested(); throw Busy(); }
+            try { return Execute().GetAwaiter().GetResult(); }
+            finally { mutex.ReleaseMutex(); }
+        }, ct);
+    }
+
+    private async Task<JsonObject> Stage(Arguments a, CancellationToken ct)
+    {
+        a.Only("ref","as","if_sequence");
+        string id = Resolve(a);
+        string kind = a.Choice("as","auto","text","html","image","files") ?? "auto";
+        string? guard = a.String("if_sequence");
+        ClipData data = vault.Value.Load(id,kind);
+        if (data.Kinds.Length == 0 || kind != "auto" && !data.Kinds.Contains(kind))
+            throw new ClipError("format_unavailable","The clip has no retained representation of that kind.","Read its metadata and choose an available kind.");
+        using var handoff = data.Files.Count == 0 ? null : await Files.ForStageAsync(id, data, ct);
+        if (handoff != null) data.Files = handoff.Files;
+        var receipt = await native.Value.StageAsync(data,kind,guard,ct);
+        receipt["id"] = id;
+        if (handoff?.ValidUntil != null) receipt["files_valid_until"] = handoff.ValidUntil;
+        return receipt;
+    }
+
+    private string Resolve(Arguments a) => (string)vault.Value.Metadata(Names.Reference(a.Required("ref",64)))["id"]!;
+    private JsonObject List(Arguments a)
+    {
+        a.Only("prefix","kind","scope","query","limit","cursor");
+        var prefix = a.String("prefix",64);
+        if (prefix != null && prefix.Any(c=> !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')))
+            throw ClipError.Argument("Use an ASCII slot prefix.");
+        return vault.Value.List(prefix?.ToLowerInvariant(),a.Choice("kind","files","image","html","text"),
+            a.Choice("scope","named","history","all")??"named",a.String("query",256),a.Int("limit",20,1,100),a.String("cursor",1024));
+    }
+    private JsonObject Drop(Arguments a)
+    {
+        a.Only("ref","if_current");
+        var reference = Names.Reference(a.Required("ref",64));
+        string? guard = a.String("if_current",41) is string current ? Names.Id(current) : null;
+        if (guard != null && reference.StartsWith("clip_",StringComparison.Ordinal))
+            throw ClipError.Argument("if_current applies only when removing a slot.");
+        return vault.Value.Drop(reference,guard);
+    }
+
+    private Reply Read(Arguments a)
+    {
+        a.Only("ref","view","limit","offset","full_paths");
+        var reference = Names.Reference(a.Required("ref",64));
+        string view = a.Choice("view","metadata","text","files","thumbnail") ?? "metadata";
+        if (view != "text") a.Without("offset","limit");
+        if (view != "files") a.Without("full_paths");
+        var result = vault.Value.Metadata(reference);
+        if (view == "metadata") return new(result);
+        string id = (string)result["id"]!;
+        result = new() { ["ok"]=true, ["id"]=id, ["view"]=view };
+        bool paths = a.Bool("full_paths");
+        var data = vault.Value.Load(id, view == "files" ? paths ? "file_paths" : "file_names" : view);
+        if (view == "thumbnail" && data.Png != null)
+        {
+            byte[] thumb = ImageCodec.Thumbnail(data.Png,policy);
+            result["format"]="image/png"; result["bytes"]=thumb.Length;
+            return new(result,thumb);
+        }
+        if (view == "files" && data.Files.Count != 0)
+        {
+            if (paths && data.FileMode != "reference") throw ClipError.Argument("full_paths applies only to reference clips.");
+            result["format"]="CF_HDROP"; result["file_mode"]=data.FileMode;
+            result["files"]=JsonWire.Strings(data.Files.Select(f => paths ? f.Path! : f.Name));
+            return new(result);
+        }
+        if (view == "text" && data.Text != null)
+        {
+            int offset=a.Int("offset",0,0,int.MaxValue), limit=a.Int("limit",4096,1,16384);
+            var page=new StringBuilder(); int total=0, used=0, scalars=0;
+            foreach (var rune in data.Text.EnumerateRunes())
+            {
+                if (total == offset + (long)scalars && scalars < limit && used + rune.Utf8SequenceLength <= Policy.MaxReadBytes)
+                { page.Append(rune.ToString()); used += rune.Utf8SequenceLength; scalars++; }
+                total++;
+            }
+            if (offset > total) throw ClipError.Argument("The offset exceeds the text length in Unicode scalars.");
+            result["format"]="CF_UNICODETEXT"; result["text"]=page.ToString(); result["offset"]=offset;
+            result["total"]=total; result["truncated"]=offset+scalars<total;
+            if (offset+scalars<total) result["next_offset"]=offset+scalars;
+            return new(result);
+        }
+        throw new ClipError("format_unavailable","The requested preview is unavailable.","Check the kinds returned by clip_read with view metadata.");
+    }
+
+    private JsonObject Status(Arguments a)
+    {
+        a.Only();
+        var result = native.Value.Status();
+        result["ok"]=true; result["workspace"]=policy.Workspace; result["version"]=Program.Version;
+        result["contract_version"]="1"; result["policy"]=policy.Describe(); result["storage"]=vault.Value.Status();
+        result["watcher"]=vault.Value.WatcherStatus();
+        result["capabilities"]=JsonWire.Strings(["text","html","image","files","snapshot","history","conditional_stage","request_replay"]);
+        return result;
+    }
+
+    public async Task Watch(CancellationToken ct)
+    {
+        using var registration = vault.Value.StartWatcher(native.Value.Station);
+        await native.Value.WatchAsync((data, token) =>
+        {
+            if (data.Files.Count != 0)
+            {
+                data.Files=Files.PrepareFiles(data.Files.Select(f=>f.Path!),"reference",false,token);
+                data.FileMode="reference";
+            }
+            vault.Value.Save(data,null,null,null,null,"",token);
+            registration.Record("captured");
+            return Task.CompletedTask;
+        }, registration.Record,ct);
+    }
+}
+

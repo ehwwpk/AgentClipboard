@@ -1,0 +1,49 @@
+[CmdletBinding()]
+param([string]$ZipPath, [string]$EvidenceDirectory)
+$ErrorActionPreference='Stop'
+$repo = Split-Path $PSScriptRoot -Parent
+if (!$ZipPath) { $ZipPath=Join-Path $repo 'artifacts\AgentClipboard-1.0.0-win-x64.zip' }
+if (!$EvidenceDirectory) { $EvidenceDirectory=Join-Path $repo 'evidence' }
+$zip=(Resolve-Path -LiteralPath $ZipPath).Path
+$expected=((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
+$hash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($hash -ne $expected) { throw 'Release checksum mismatch' }
+[IO.Directory]::CreateDirectory($EvidenceDirectory) | Out-Null
+$extraction=Join-Path (Split-Path $zip -Parent) ('Extracted Release '+[guid]::NewGuid().ToString('N'))
+[IO.Compression.ZipFile]::ExtractToDirectory($zip,$extraction)
+$release=Join-Path $extraction 'AgentClipboard'
+$exe=Join-Path $release 'agentclip.exe'
+$python=(Get-Command python -CommandType Application).Source
+$dotnet=Join-Path $repo '.tools\dotnet\dotnet.exe'
+if (!(Test-Path -LiteralPath $dotnet)) { $dotnet=(Get-Command dotnet -CommandType Application).Source }
+$env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
+$env:DOTNET_NOLOGO='1'
+function Run-Check([string]$program,[string[]]$paramsForCheck) {
+    & $program @paramsForCheck
+    if ($LASTEXITCODE) { throw "Verification command failed with exit code $LASTEXITCODE" }
+}
+function Report-Path([string]$name) { Join-Path $EvidenceDirectory "$name.json" }
+Push-Location $repo
+try {
+    foreach ($suite in @('storage/StorageChecks','files/FaultChecks','native/WorkerChecks')) {
+        $project="tests/$suite.csproj"
+        Run-Check $dotnet @('restore',$project,'--locked-mode')
+        Run-Check $dotnet @('build',$project,'-c','Release','--no-restore')
+    }
+    Run-Check $dotnet @('run','--no-build','-c','Release','--project','tests/storage/StorageChecks.csproj','--','--evidence',(Report-Path 'storage-faults'))
+    Run-Check $python @('scripts/check_inventory.py',$release,'--evidence',(Report-Path 'inventory'))
+    Run-Check $python @('tests/storage/verify.py',$exe,'--evidence',(Report-Path 'storage'))
+    foreach ($suite in @('files','native','contract','desktop')) {
+        Run-Check $python @('tests/station.py','--',$python,"tests/$suite/verify.py",$exe,'--report',(Report-Path $suite))
+    }
+    Run-Check $python @('tests/contract/onboarding.py',$exe,'--report',(Report-Path 'contract-codex'))
+    Run-Check $python @('tests/station.py','--',$dotnet,'run','--project','tests/files/FaultChecks.csproj','--no-build','-c','Release','--',(Report-Path 'file-faults'))
+    Run-Check $python @('tests/station.py','--',$dotnet,'run','--project','tests/native/WorkerChecks.csproj','--no-build','-c','Release','--','--private-station')
+    $record=[ordered]@{ zip=[IO.Path]::GetFileName($zip);zip_sha256=$hash
+        executable_sha256=(Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()
+        managed_sha256=(Get-FileHash -LiteralPath (Join-Path $release 'agentclip.dll')).Hash.ToLowerInvariant()
+        windows_build=[Environment]::OSVersion.Version.ToString();release_suites='passed' }
+    $record | ConvertTo-Json | Set-Content -LiteralPath (Report-Path 'release') -Encoding utf8NoBOM
+    Write-Output "Verified $exe"
+} finally { Pop-Location }
+
