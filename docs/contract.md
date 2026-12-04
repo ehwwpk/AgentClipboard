@@ -22,6 +22,8 @@ For a nonempty search, `scanned` counts clips inspected on this page. `candidate
 
 With `purge:true` a slot drop also deletes its current clip when the last binding is removed, in the same transaction. Earlier versions retain their independent IDs and history lifetime. Existing file leases keep staged copies available to paste consumers.
 
+`clip_deliver` writes a file or image clip into `folder`, which must be at or beneath a delivery root. `as` selects `files` or `image`. The default, `auto`, prefers files. A snapshot delivers frozen bytes, and a reference delivers each file's current bytes within the snapshot limits. An image delivery requires a plain `name` ending in `.png` and writes the retained PNG stream. `create_folders:true` creates missing folders beneath the root, never the root itself. Without `if_exists:"replace"`, any existing name fails with `destination_exists` before anything is written. A folder with a delivered file's name always fails that way. Each file is written and flushed under a `.agentclip-<hex>.tmp` name in the destination, then renamed into place. A replacement swaps the directory entry, keeping the path and never writing through a link. A rename failure after earlier renames returns the original error with `delivered`, the names already published. Remaining temporary files are deleted. The receipt lists `name`, `bytes`, `sha256` and `replaced` for each file in clip order. Folder components are opened relative to their verified parent. Reparse points, dot segments and the vault directory are refused. The live clipboard is unchanged.
+
 ## Formats and destination fidelity
 
 | Source | Stored and staged behavior |
@@ -37,7 +39,7 @@ The primary kind orders files, image, HTML, then text. Stage `as:"auto"` offers 
 
 ## Policy and lifetime
 
-Set launch flags directly or place a version 1 `config.json` in the private vault directory. Restart the client or watcher after editing it. `doctor --json` shows effective bounds and number of import roots. `doctor --diagnostics --json` additionally displays local paths. [Sample configuration](../examples/config.json)
+Set launch flags directly or place a version 1 `config.json` in the private vault directory. Restart the client or watcher after editing it. `doctor --json` shows effective bounds and the number of import and delivery roots. `doctor --diagnostics --json` additionally displays local paths. [Sample configuration](../examples/config.json)
 
 | Field | Default | Scope |
 | --- | ---: | --- |
@@ -49,6 +51,7 @@ Set launch flags directly or place a version 1 `config.json` in the private vaul
 | `max_materialization_bytes` | 512 MiB | Global reservation for materialized copies |
 | `history_days`, `max_history_entries` | 7, 200 | Unnamed retention per workspace |
 | `thumbnail_side`, `max_thumbnail_bytes` | 256 px, 128 KiB | Explicit preview |
+| `allow_roots`, `deliver_roots` | none | Up to 64 local folders each for direct imports and snapshots, and for `clip_deliver`. `--allow-root` and `--deliver-root` add to them. |
 | `record_source_app` | false | Store available clipboard-owner process name and window class with the encrypted payload. Capture, metadata and stage receipts can include an advisory `source`. |
 | Direct text, read page, MCP input line | 1 MiB UTF-8, 16 KiB UTF-8, 8 MiB | Fixed tool and transport ceilings |
 
@@ -71,6 +74,8 @@ Slot history lives in an additional table that references clips with cascading d
 | `slot_conflict`, `slot_in_use` | Read the binding. Choose a different name or use a deliberate `if_current` update. Detach each active name before dropping its ID. |
 | `source_missing`, `source_unavailable` | Restore the file, capture a new reference or freeze temporary sources as snapshots. |
 | `import_root_required`, `path_denied` | Choose an ordinary local file inside a trusted folder. Restart with `--allow-root` when needed. |
+| `deliver_root_required`, `folder_missing` | Configure a delivery root, then deliver at or beneath it. Pass `create_folders:true` for missing subfolders. |
+| `destination_exists`, `name_collision` | Deliver with `if_exists:"replace"` or to another folder. Save same-named files as separate clips. |
 | `protected_clip` | Respect the source's privacy setting. Select a permitted source or alias an existing saved capture. |
 | `quota_exceeded`, `disk_full` | Inspect usage, detach and drop expendable data, free local space, or adjust the launch policy. |
 | `clipboard_busy`, `storage_busy`, `server_busy` | Let the competing operation finish. Retry a save with its original request ID. |

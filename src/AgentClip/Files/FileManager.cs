@@ -242,7 +242,7 @@ internal sealed class FileManager(Policy policy, Vault vault, NativeClipboard na
     private static string ItemDirectory(int index) => index.ToString("D3", System.Globalization.CultureInfo.InvariantCulture);
     internal static ClipError Corrupt() => new("vault_corrupt", "The stored file selection is invalid.",
         "Preserve the vault and restore a trusted backup.");
-    private static T SourceIo<T>(Func<T> work)
+    internal static T SourceIo<T>(Func<T> work)
     {
         try { return work(); }
         catch (IOException ex) when ((ex.HResult & 0xffff) is 39 or 112) { throw LocalFiles.DiskFull(); }

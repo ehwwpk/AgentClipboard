@@ -252,8 +252,8 @@ def verify(exe, report):
                 server.send("notifications/initialized",{})
                 check(hello["serverInfo"]["name"]=="agentclipboard","stdio startup in network-isolated process")
                 catalog = server.send("tools/list",{},2)
-                expected = {"clip_save","clip_stage","clip_read","clip_drop","clip_list","clip_status"}
-                check({t["name"] for t in catalog["tools"]} == expected and len(catalog["tools"])==6,"all six tools discovered offline")
+                expected = {"clip_save","clip_stage","clip_deliver","clip_read","clip_drop","clip_list","clip_status"}
+                check({t["name"] for t in catalog["tools"]} == expected and len(catalog["tools"])==7,"all seven tools discovered offline")
                 modules=server.modules(copy)
                 output["package_native_modules"] = modules
                 check(modules.get("coreclr.dll") is True and all(modules.values()),"loaded CoreCLR and host modules resolve inside the extracted release")

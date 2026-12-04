@@ -44,7 +44,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
                     default: throw ClipError.Argument("The lite profile offers clip_save, clip_stage and clip_list.", "name");
                 }
             }
-            if (name is "clip_save" or "clip_stage" ||
+            if (name is "clip_save" or "clip_stage" or "clip_deliver" ||
                 name == "clip_read" && a.String("view") is "text" or "files" or "thumbnail" ||
                 name == "clip_list" && a.Has("query"))
             {
@@ -55,6 +55,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
             {
                 "clip_save" => new(await Save(a, ct)),
                 "clip_stage" => new(await Stage(a, ct)),
+                "clip_deliver" => new(Deliver(a, ct)),
                 "clip_read" => Read(a),
                 "clip_list" => new(List(a)),
                 "clip_drop" => new(Drop(a)),
@@ -186,6 +187,46 @@ internal sealed class ClipService(Policy policy) : IDisposable
         return receipt;
     }
 
+    private JsonObject Deliver(Arguments a, CancellationToken ct)
+    {
+        a.Only("ref","folder","as","name","if_exists","create_folders");
+        string folder = a.Required("folder",32767);
+        string kind = a.Choice("as","auto","files","image") ?? "auto";
+        bool replace = (a.Choice("if_exists","fail","replace") ?? "fail") == "replace";
+        bool create = a.Bool("create_folders");
+        string? name = a.String("name",255);
+        // Fail before reading up to a snapshot's worth of payload from the vault.
+        if (policy.DeliverRoots.Count == 0) throw LocalFiles.DeliverRootRequired();
+        string id = Resolve(a);
+        ClipData data = vault.Value.Load(id, kind == "auto" ? "all" : kind);
+        bool files = data.Files.Count > 0 && kind is "auto" or "files";
+        bool image = !files && data.Png != null && kind is "auto" or "image";
+        if (!files && !image)
+            throw new ClipError("format_unavailable","The clip has no file or image representation to deliver.",
+                "Deliver a file or image clip. Enter text through the destination's own input.");
+        var delivery = new FileDelivery(policy);
+        List<DeliveryItem> items;
+        if (files)
+        {
+            a.Without("applies only to image clips", "name");
+            items = data.FileMode == "snapshot"
+                ? data.Files.Select(f => new DeliveryItem(f.Name, f.Bytes ?? throw FileManager.Corrupt())).ToList()
+                : delivery.ReadReferences(data.Files, ct);
+        }
+        else
+        {
+            if (name == null) throw ClipError.Argument("name is required to deliver an image clip.", "name");
+            try { LocalFiles.ValidateName(name); }
+            catch (ClipError) { throw ClipError.Argument("name must be a plain Windows file name without a folder.", "name"); }
+            if (!name.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                throw ClipError.Argument("name must end in .png because image clips hold PNG bytes.", "name");
+            items = [new DeliveryItem(name, data.Png!)];
+        }
+        var receipt = delivery.Deliver(items, folder, replace, create, ct);
+        receipt["id"] = id;
+        return receipt;
+    }
+
     private string Resolve(Arguments a) => (string)vault.Value.Metadata(Names.Reference(a.Required("ref",64)))["id"]!;
     private JsonObject List(Arguments a)
     {
@@ -263,7 +304,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
         result["ok"]=true; result["workspace"]=policy.Workspace; result["version"]=Program.Version;
         result["contract_version"]="1"; result["policy"]=policy.Describe(); result["storage"]=vault.Value.Status();
         result["watcher"]=vault.Value.WatcherStatus();
-        result["capabilities"]=JsonWire.Strings(["text","html","image","files","snapshot","history","conditional_stage","request_replay","slot_history"]);
+        result["capabilities"]=JsonWire.Strings(["text","html","image","files","snapshot","history","conditional_stage","request_replay","delivery","slot_history"]);
         return result;
     }
 

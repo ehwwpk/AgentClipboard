@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
 from witness import Witness, Process, files as file_drop, text, private_desktop, seq as native_sequence
 from wire import Pipe
 
-EXPECTED = {"clip_save","clip_stage","clip_list","clip_read","clip_drop","clip_status"}
+EXPECTED = {"clip_save","clip_stage","clip_deliver","clip_list","clip_read","clip_drop","clip_status"}
 MODERN = "2026-07-28"
 META = {"io.modelcontextprotocol/protocolVersion":MODERN,
         "io.modelcontextprotocol/clientInfo":{"name":"fixture","version":"1.0"},
@@ -52,7 +52,9 @@ class Contract:
         self.base = base
         self.compare_host_token = compare_host_token
         self.vault = base / "private vault"
-        self.argv = [str(self.exe),"serve","--workspace","contract-test","--data-dir",str(self.vault)]
+        self.deliveries = base / "Game Assets"
+        self.argv = [str(self.exe),"serve","--workspace","contract-test","--data-dir",str(self.vault),
+                     "--deliver-root",str(self.deliveries)]
         self.witness = Witness()
         self.passed = []
         self.details = {}
@@ -108,7 +110,7 @@ class Contract:
                     self.check("server instructions teach save, stage and external paste", all(s in (hello.instructions or "") for s in ("clip_save","clip_stage","UI driver")))
                     tools = (await client.list_tools()).tools
                     self.schemas = {t.name:t for t in tools}
-                    self.check("exactly six documented tools", {t.name for t in tools} == EXPECTED and len(tools)==6)
+                    self.check("exactly seven documented tools", {t.name for t in tools} == EXPECTED and len(tools)==7)
                     for t in tools:
                         for schema in (t.inputSchema, t.outputSchema):
                             assert isinstance(schema,dict) and schema["type"] == "object"
@@ -234,6 +236,11 @@ class Contract:
                                 assert self.witness.read("PNG")[:len(png)] == png
                         self.marks["original_png_sha256"] = hashlib.sha256(png).hexdigest()
                         self.check("README stage received ordered files, PNG, Unicode, and PNG again", True)
+                        self.deliveries.mkdir()
+                        delivery = await call("clip_deliver",{"ref":"mesh_files","folder":str(self.deliveries)})
+                        self.check("clip_deliver writes saved files into a delivery root and returns no local path",
+                                   [f["name"] for f in delivery["files"]] == [p.name for p in selected]
+                                   and all((self.deliveries/p.name).read_bytes() == p.read_bytes() for p in selected))
                         await call("clip_stage",{"ref":"stone_normal"})
                         self.check("a second same-size named texture stages its own original PNG",
                                    self.witness.read("PNG")[:len(normal_png)]==normal_png)
@@ -256,7 +263,7 @@ class Contract:
                         self.check("preview is a single bounded real MCP image without duplicated base64", True)
                         await call("clip_drop",{"ref":"stone_tinted"})
                         await call("clip_drop",{"ref":image["id"]},"slot_in_use")
-                        self.check("all six services return schema-valid structured success and compact JSON fallback", True)
+                        self.check("all seven services return schema-valid structured success and compact JSON fallback", True)
                         self.check("portable executable served SDK with no runtime or SDK on PATH", True)
                     finally:
                         stop.set()
@@ -276,7 +283,7 @@ class Contract:
             assert MODERN in discovery["supportedVersions"]
             self.check("current stateless MCP discovery without initialize handshake", "tools" in discovery["capabilities"])
             modern=wire.ask("tools/list",{"_meta":META})["result"]
-            self.check("current revision lists all six tools", {t["name"] for t in modern["tools"]}==EXPECTED)
+            self.check("current revision lists all seven tools", {t["name"] for t in modern["tools"]}==EXPECTED)
             status=wire.ask("tools/call",{"_meta":META,"name":"clip_status","arguments":{}})["result"]["structuredContent"]
             self.check("current revision invokes real structured tools", status["ok"] and status["workspace"]=="contract-test")
             # Fresh process sees the immutable slot saved by the prior SDK server.

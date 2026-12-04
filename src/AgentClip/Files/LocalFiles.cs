@@ -32,6 +32,14 @@ internal static class LocalFiles
         "The file selection exceeds a configured limit.", "Select fewer or smaller files.");
     internal static ClipError DiskFull() => new("disk_full",
         "The local disk has insufficient free space.", "Free disk space before trying again.", true);
+    internal static ClipError DeliverRootRequired() => new("deliver_root_required",
+        "Delivering files requires a delivery root.",
+        @"Restart with --deliver-root ""C:\Projects\Game\Assets"" and deliver inside it.");
+    internal static ClipError FolderMissing() => new("folder_missing",
+        "The delivery folder does not exist.", "Create the folder or pass create_folders:true.");
+    internal static ClipError DestinationExists() => new("destination_exists",
+        "A file with that name already exists in the delivery folder.",
+        "Pass if_exists:\"replace\" to overwrite it, or choose another folder or name.");
     private static ClipError FromError(int code) => code switch
     {
         2 or 3 => Missing(),
@@ -130,6 +138,65 @@ internal static class LocalFiles
         catch { result.Dispose(); throw; }
     }
 
+    // Open, and optionally create, a folder beneath a delivery root. Every component is opened
+    // relative to its verified parent, so links and reparse points are refused rather than
+    // followed. The vault directory is never a destination, even inside a configured root.
+    internal static SafeFileHandle OpenDeliveryFolder(string input, IReadOnlyList<string> roots, string vault, bool create)
+    {
+        var path = Normalize(input);
+        if (roots.Count == 0) throw DeliverRootRequired();
+        string? root = null, relative = null;
+        foreach (var candidate in roots.Select(Normalize).OrderByDescending(r => r.Length))
+        {
+            relative = RelativeToAllowedRoot(path, candidate);
+            if (relative == null) continue;
+            root = candidate;
+            break;
+        }
+        if (root == null || relative == null) throw Denied();
+        string rootGuidPath, vaultGuidPath;
+        SafeFileHandle folder;
+        SafeFileHandle anchorHandle;
+        try { anchorHandle = Walk(root, false); }
+        catch (ClipError e) when (e.Code == "source_missing")
+        { throw new ClipError("folder_missing", "The delivery root does not exist.", "Create the configured delivery root folder."); }
+        using (var anchor = anchorHandle)
+        {
+            if (!IsDirectory(Info(anchor))) throw Denied();
+            rootGuidPath = FinalPath(anchor, 1);
+            folder = relative.Length == 0 ? Walk(root, false) : Folders(anchor, relative.Split('\\'), create);
+        }
+        try
+        {
+            using (var vaultDirectory = Walk(Normalize(vault), false)) vaultGuidPath = FinalPath(vaultDirectory, 1);
+            var final = FinalPath(folder, 1);
+            if (!IsDirectory(Info(folder)) || !Beneath(final, rootGuidPath, StringComparison.Ordinal) ||
+                Beneath(final, vaultGuidPath, StringComparison.OrdinalIgnoreCase)) throw Denied();
+            return folder;
+        }
+        catch { folder.Dispose(); throw; }
+    }
+
+    private static SafeFileHandle Folders(SafeFileHandle anchor, string[] components, bool create)
+    {
+        SafeFileHandle? current = null;
+        try
+        {
+            foreach (var component in components)
+            {
+                SafeFileHandle next;
+                try { next = Directory(current ?? anchor, component, openOrCreate: create); }
+                catch (ClipError e) when (e.Code == "source_missing") { throw FolderMissing(); }
+                current?.Dispose();
+                current = next;
+            }
+            var result = current!;
+            current = null;
+            return result;
+        }
+        finally { current?.Dispose(); }
+    }
+
     private static string? RelativeToAllowedRoot(string path, string root)
     {
         const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
@@ -217,6 +284,48 @@ internal static class LocalFiles
 
     internal static SafeFileHandle CreateOutput(SafeFileHandle parent, string name) =>
         Relative(parent, name, GenericWrite | ReadAttributes, ShareRead, Create, NonDirectoryFile);
+
+    // A new file that can later be renamed or deleted through the same handle.
+    internal static SafeFileHandle CreateRenamable(SafeFileHandle parent, string name) =>
+        Relative(parent, name, GenericWrite | ReadAttributes | Delete, ShareRead, Create, NonDirectoryFile);
+
+    // True when a regular file has this name. A folder or link with the name is refused,
+    // because a file rename can never replace it.
+    internal static bool Exists(SafeFileHandle parent, string name)
+    {
+        SafeFileHandle entry;
+        try { entry = Relative(parent, name, ReadAttributes, ShareRead | ShareWrite | ShareDelete, Open, 0); }
+        catch (ClipError e) when (e.Code == "source_missing") { return false; }
+        using (entry)
+            if (IsDirectory(Info(entry)))
+                throw new ClipError("destination_exists", "A folder already uses that name in the delivery folder.",
+                    "Deliver to a different folder.");
+        return true;
+    }
+
+    // Rename within the file's current directory. A simple name with no root handle never
+    // re-resolves a path, and replacing swaps the directory entry without following links.
+    internal static unsafe void RenameInPlace(SafeFileHandle file, string name, bool replace)
+    {
+        ValidateName(name);
+        int nameBytes = checked(name.Length * sizeof(char));
+        int nameOffset = (int)Marshal.OffsetOf<RenameHeader>(nameof(RenameHeader.FileNameLength)) + sizeof(uint);
+        int size = Math.Max(sizeof(RenameHeader), nameOffset + nameBytes + sizeof(char));
+        byte* buffer = stackalloc byte[size];
+        new Span<byte>(buffer, size).Clear();
+        var header = (RenameHeader*)buffer;
+        header->ReplaceIfExists = replace ? 1u : 0u;
+        header->FileNameLength = (uint)nameBytes;
+        name.AsSpan().CopyTo(new Span<char>(buffer + nameOffset, name.Length));
+        if (SetFileInformationByHandle(file, FileRenameInfo, buffer, (uint)size)) return;
+        int error = Marshal.GetLastWin32Error();
+        throw error is 80 or 183 ? DestinationExists() : FromError(error);
+    }
+
+    internal static void FlushToDisk(SafeFileHandle file)
+    {
+        if (!FlushFileBuffers(file)) throw FromError(Marshal.GetLastWin32Error());
+    }
 
     internal static void EnsurePrivateDirectory(SafeFileHandle directory)
     {
@@ -396,6 +505,10 @@ internal static class LocalFiles
     { public uint Length; public IntPtr Root; public UnicodeString* Name; public uint Flags; public IntPtr Security, Quality; }
     [StructLayout(LayoutKind.Sequential)] private struct IoStatus { public IntPtr Status; public nuint Information; }
     [StructLayout(LayoutKind.Sequential)] private struct FileDisposition { public byte DeleteFile; }
+    // FILE_RENAME_INFO without its trailing WCHAR array. The name starts right after FileNameLength.
+    [StructLayout(LayoutKind.Sequential)] private struct RenameHeader
+    { public uint ReplaceIfExists; public IntPtr RootDirectory; public uint FileNameLength; }
+    private const int FileRenameInfo = 3;
 
     [DllImport("ntdll.dll")]
     private static extern unsafe int NtQueryInformationFile(SafeFileHandle handle, out IoStatus status,
@@ -414,6 +527,10 @@ internal static class LocalFiles
     [DllImport("kernel32.dll")] private static extern uint GetFileType(SafeFileHandle file);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetFileInformationByHandle(SafeFileHandle file, int kind, ref FileDisposition data, uint length);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern unsafe bool SetFileInformationByHandle(SafeFileHandle file, int kind, void* data, uint length);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FlushFileBuffers(SafeFileHandle file);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern bool GetDiskFreeSpaceExW(string directory, out ulong available, out ulong total, out ulong free);
     [DllImport("advapi32.dll", ExactSpelling = true)]

@@ -13,7 +13,7 @@ import tomllib
 from wire import Pipe
 
 
-EXPECTED = {"clip_save","clip_stage","clip_list","clip_read","clip_drop","clip_status"}
+EXPECTED = {"clip_save","clip_stage","clip_deliver","clip_list","clip_read","clip_drop","clip_status"}
 
 
 def run(exe, codex, base):
@@ -67,8 +67,8 @@ def run(exe, codex, base):
                     if catalog.get("tools"): break
                 time.sleep(.25*(attempt+1))
             tool_values=catalog.get("tools",{}).values()
-            check("actual Codex app-server discovers exactly six tools over stdio",
-                  not catalog.get("toolsError") and {v["name"] for v in tool_values}==EXPECTED and len(catalog["tools"])==6)
+            check("actual Codex app-server discovers exactly seven tools over stdio",
+                  not catalog.get("toolsError") and {v["name"] for v in tool_values}==EXPECTED and len(catalog["tools"])==7)
             check("Codex preserves input schema type for every tool",
                   all(v["inputSchema"]["type"]=="object" for v in tool_values))
             discovery={"registered_name":got["name"],"tools":sorted(v["name"] for v in tool_values),
