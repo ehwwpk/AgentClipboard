@@ -16,12 +16,12 @@ If the install is missing or older, use the pinned PowerShell command at https:/
 
 <!-- release-installer:start -->
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/add40052fc9168af9f2dd390436e4e5977c43899/install.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/766709ded394dc2fb6d7609a5deda4dc8eeed780/install.ps1')))
 ```
 
 Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same seven tools, slot names and workspace.
 
-The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. Choose `-Workspace shared` to create another group. To upgrade a managed installation, run the new release’s command and reconnect. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/add40052fc9168af9f2dd390436e4e5977c43899/install.ps1) · [Windows ZIP and SHA-256](https://github.com/ehwwpk/AgentClipboard/releases/tag/v2.0.0)
+The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. Choose `-Workspace shared` to create another group. To upgrade a managed installation, run the new release’s command and reconnect. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/766709ded394dc2fb6d7609a5deda4dc8eeed780/install.ps1) · [Windows ZIP and SHA-256](https://github.com/ehwwpk/AgentClipboard/releases/tag/v2.1.0)
 <!-- release-installer:end -->
 
 Setup reports how it selected the workspace. To compare a published version with the version observed by this chat, run `agentclip version-check 2.1.0 2.0.0`, substituting the two observations. The command reads its own installed version and works offline. Omitting the live version reports an unverified connection.
@@ -31,6 +31,8 @@ Setup reports how it selected the workspace. To compare a published version with
 ![A named caption survives a second copy and lands in two fields in Edge](docs/slot-demo.gif)
 
 In five paired Codex trials, nine verified pastes of text, images and files took **three source visits with slots, nine with ordinary copy/paste**. Median times were 15.67 s and 11.80 s respectively. The benchmark driver could reach each source in a single call. Use slots when a source is transient, costly to reopen or shared between agents. For a single accessible source and destination, ordinary copy/paste took fewer calls. [Trial data, tool calls and tokens](evidence/v1.1.0/README.md#codex-benchmark)
+
+When two separate agents handed off an image after the source closed, an easy PNG export verified 3/3 pastes in a median 18.17 s. Named slots verified 2/3 in 25.38 s. One receiver skipped staging. When using a slot, wait for the successful `clip_stage` receipt before pressing Paste and check what arrived. [2.1 handoff timings, tokens and failures](evidence/v2.1.0/README.md)
 
 ### First check by client
 
@@ -216,5 +218,5 @@ To include the source application in receipts, set `record_source_app` to `true`
 
 Remove a Codex registration with `codex mcp remove agentclipboard`. For Claude Code, use `claude mcp remove --scope user agentclipboard`. For Claude Desktop, quit and remove `agentclipboard` from `mcpServers` in its configuration. Stop the watcher and close clients. Remove the installation’s `bin` directory from your user PATH, then remove the program directory. The separate data directory at `%LOCALAPPDATA%\AgentClipboard` (or your custom `--data-dir`) contains saved items and staged file copies. Allow outstanding pastes and file leases to finish before deleting that data.
 
-Project resources include the [tool contract](docs/contract.md), [release evidence](evidence/v1.1.0/README.md), [changelog](CHANGELOG.md), [contributor guide](CONTRIBUTING.md), [build instructions](docs/development.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+Project resources include the [tool contract](docs/contract.md), [release evidence](evidence/v2.1.0/README.md), [changelog](CHANGELOG.md), [contributor guide](CONTRIBUTING.md), [build instructions](docs/development.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 

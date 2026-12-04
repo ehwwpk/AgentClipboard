@@ -139,6 +139,12 @@ def agent(codex, exe, root, role, route, model):
     events=[json.loads(line) for line in proc.stdout.splitlines() if line.startswith(b"{")]
     usage=[e["usage"] for e in events if e.get("type")=="turn.completed"]
     calls=[e["item"] for e in events if e.get("type")=="item.completed" and e["item"].get("type")=="mcp_tool_call"]
+    allowed = set(actions)
+    if route == "slots":
+        allowed.add("clip_save" if role == "sender" else "clip_stage")
+    extra = {c.get("tool") for c in calls} - allowed
+    if extra:
+        raise RuntimeError(f"The model host exposed tools outside the fixture: {extra}")
     if proc.returncode or len(usage)!=1:
         errors=[str(e.get("message") or e.get("error",{}).get("message",""))[:180] for e in events if e.get("type") in ("error","turn.failed")]
         raise RuntimeError(f"Codex {role} did not finish with usage: {errors}")

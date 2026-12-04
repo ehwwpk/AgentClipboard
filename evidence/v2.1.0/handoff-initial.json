@@ -1,0 +1,386 @@
+{
+  "model": "gpt-6.2-sol",
+  "client": "codex-cli 0.173.0-alpha.4.1",
+  "version": "2.1.0",
+  "managed_sha256": "78424b8063c235881c361304b0a2cd7a0dfc2660cc9dfe15c1f27684a447657a",
+  "method": "Fresh Codex exec session per role, private Windows station, headed Edge source and recipient. One-call export of the displayed PNG and one-call reopen/copy form the file baseline. Between roles the source is closed and removed and the clipboard replaced. Times include model-client startup and GUI tools; harness time between agents is excluded.",
+  "trials": [
+    {
+      "pair": 1,
+      "route": "file",
+      "phases": [
+        {
+          "role": "sender",
+          "seconds": 8.92,
+          "calls": 2,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "export_texture",
+              "status": "completed"
+            },
+            {
+              "tool": "close_source",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 66718,
+          "cached_input_tokens": 58112,
+          "uncached_input_tokens": 8606,
+          "output_tokens": 127
+        },
+        {
+          "role": "receiver",
+          "seconds": 21.81,
+          "calls": 2,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "copy_saved_png",
+              "status": "completed"
+            },
+            {
+              "tool": "paste_texture",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 62990,
+          "cached_input_tokens": 59648,
+          "uncached_input_tokens": 3342,
+          "output_tokens": 151
+        }
+      ],
+      "correct": true,
+      "expected_rgba_sha256": "45839f02ba7712f85fe7415dd4118bc0a5eecfe03807d0017bcfc50a760edde2",
+      "receipts": [
+        {
+          "verified": true,
+          "received_sha256": "45839f02ba7712f85fe7415dd4118bc0a5eecfe03807d0017bcfc50a760edde2"
+        }
+      ],
+      "seconds": 30.73,
+      "calls": 4,
+      "tool_errors": 0,
+      "uncached_input_tokens": 11948,
+      "output_tokens": 278
+    },
+    {
+      "pair": 1,
+      "route": "slots",
+      "phases": [
+        {
+          "role": "sender",
+          "seconds": 17.67,
+          "calls": 3,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "copy_texture",
+              "status": "completed"
+            },
+            {
+              "tool": "clip_save",
+              "status": "completed"
+            },
+            {
+              "tool": "close_source",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 98559,
+          "cached_input_tokens": 93696,
+          "uncached_input_tokens": 4863,
+          "output_tokens": 203
+        },
+        {
+          "role": "receiver",
+          "seconds": 9.42,
+          "calls": 2,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "clip_stage",
+              "status": "completed"
+            },
+            {
+              "tool": "paste_texture",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 63769,
+          "cached_input_tokens": 57600,
+          "uncached_input_tokens": 6169,
+          "output_tokens": 158
+        }
+      ],
+      "correct": true,
+      "expected_rgba_sha256": "45839f02ba7712f85fe7415dd4118bc0a5eecfe03807d0017bcfc50a760edde2",
+      "receipts": [
+        {
+          "verified": true,
+          "received_sha256": "45839f02ba7712f85fe7415dd4118bc0a5eecfe03807d0017bcfc50a760edde2"
+        }
+      ],
+      "seconds": 27.09,
+      "calls": 5,
+      "tool_errors": 0,
+      "uncached_input_tokens": 11032,
+      "output_tokens": 361
+    },
+    {
+      "pair": 2,
+      "route": "slots",
+      "phases": [
+        {
+          "role": "sender",
+          "seconds": 11.39,
+          "calls": 3,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "copy_texture",
+              "status": "completed"
+            },
+            {
+              "tool": "clip_save",
+              "status": "completed"
+            },
+            {
+              "tool": "close_source",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 81513,
+          "cached_input_tokens": 77184,
+          "uncached_input_tokens": 4329,
+          "output_tokens": 196
+        },
+        {
+          "role": "receiver",
+          "seconds": 9.3,
+          "calls": 1,
+          "tool_errors": 1,
+          "tools": [
+            {
+              "tool": "clip_stage",
+              "status": "failed"
+            }
+          ],
+          "input_tokens": 63430,
+          "cached_input_tokens": 56832,
+          "uncached_input_tokens": 6598,
+          "output_tokens": 178
+        }
+      ],
+      "correct": false,
+      "expected_rgba_sha256": "d22750183b8450f39c6cd2b86153fdf7777ab0e9aeb338c02d42fc91ed2d5b70",
+      "receipts": [],
+      "seconds": 20.69,
+      "calls": 4,
+      "tool_errors": 1,
+      "uncached_input_tokens": 10927,
+      "output_tokens": 374
+    },
+    {
+      "pair": 2,
+      "route": "file",
+      "phases": [
+        {
+          "role": "sender",
+          "seconds": 8.64,
+          "calls": 2,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "export_texture",
+              "status": "completed"
+            },
+            {
+              "tool": "close_source",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 66697,
+          "cached_input_tokens": 62208,
+          "uncached_input_tokens": 4489,
+          "output_tokens": 120
+        },
+        {
+          "role": "receiver",
+          "seconds": 13.77,
+          "calls": 2,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "copy_saved_png",
+              "status": "completed"
+            },
+            {
+              "tool": "paste_texture",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 98824,
+          "cached_input_tokens": 90624,
+          "uncached_input_tokens": 8200,
+          "output_tokens": 198
+        }
+      ],
+      "correct": true,
+      "expected_rgba_sha256": "d22750183b8450f39c6cd2b86153fdf7777ab0e9aeb338c02d42fc91ed2d5b70",
+      "receipts": [
+        {
+          "verified": true,
+          "received_sha256": "d22750183b8450f39c6cd2b86153fdf7777ab0e9aeb338c02d42fc91ed2d5b70"
+        }
+      ],
+      "seconds": 22.41,
+      "calls": 4,
+      "tool_errors": 0,
+      "uncached_input_tokens": 12689,
+      "output_tokens": 318
+    },
+    {
+      "pair": 3,
+      "route": "file",
+      "phases": [
+        {
+          "role": "sender",
+          "seconds": 10.39,
+          "calls": 2,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "export_texture",
+              "status": "completed"
+            },
+            {
+              "tool": "close_source",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 65368,
+          "cached_input_tokens": 61184,
+          "uncached_input_tokens": 4184,
+          "output_tokens": 124
+        },
+        {
+          "role": "receiver",
+          "seconds": 10.92,
+          "calls": 2,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "copy_saved_png",
+              "status": "completed"
+            },
+            {
+              "tool": "paste_texture",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 62084,
+          "cached_input_tokens": 59136,
+          "uncached_input_tokens": 2948,
+          "output_tokens": 154
+        }
+      ],
+      "correct": true,
+      "expected_rgba_sha256": "acc460ce8c250677f2465f9478d93f64e3f61fdd9bb2e73368969de2ae5c7552",
+      "receipts": [
+        {
+          "verified": true,
+          "received_sha256": "acc460ce8c250677f2465f9478d93f64e3f61fdd9bb2e73368969de2ae5c7552"
+        }
+      ],
+      "seconds": 21.31,
+      "calls": 4,
+      "tool_errors": 0,
+      "uncached_input_tokens": 7132,
+      "output_tokens": 278
+    },
+    {
+      "pair": 3,
+      "route": "slots",
+      "phases": [
+        {
+          "role": "sender",
+          "seconds": 11.69,
+          "calls": 3,
+          "tool_errors": 0,
+          "tools": [
+            {
+              "tool": "copy_texture",
+              "status": "completed"
+            },
+            {
+              "tool": "clip_save",
+              "status": "completed"
+            },
+            {
+              "tool": "close_source",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 81480,
+          "cached_input_tokens": 48000,
+          "uncached_input_tokens": 33480,
+          "output_tokens": 163
+        },
+        {
+          "role": "receiver",
+          "seconds": 15.52,
+          "calls": 3,
+          "tool_errors": 1,
+          "tools": [
+            {
+              "tool": "clip_stage",
+              "status": "failed"
+            },
+            {
+              "tool": "clip_stage",
+              "status": "completed"
+            },
+            {
+              "tool": "paste_texture",
+              "status": "completed"
+            }
+          ],
+          "input_tokens": 99514,
+          "cached_input_tokens": 91392,
+          "uncached_input_tokens": 8122,
+          "output_tokens": 226
+        }
+      ],
+      "correct": true,
+      "expected_rgba_sha256": "acc460ce8c250677f2465f9478d93f64e3f61fdd9bb2e73368969de2ae5c7552",
+      "receipts": [
+        {
+          "verified": true,
+          "received_sha256": "acc460ce8c250677f2465f9478d93f64e3f61fdd9bb2e73368969de2ae5c7552"
+        }
+      ],
+      "seconds": 27.21,
+      "calls": 6,
+      "tool_errors": 1,
+      "uncached_input_tokens": 41602,
+      "output_tokens": 389
+    }
+  ],
+  "medians": {
+    "file": {
+      "seconds": 22.41,
+      "calls": 4,
+      "uncached_input_tokens": 11948,
+      "output_tokens": 278,
+      "correct": 3
+    },
+    "slots": {
+      "seconds": 27.09,
+      "calls": 5,
+      "uncached_input_tokens": 11032,
+      "output_tokens": 374,
+      "correct": 2
+    }
+  }
+}

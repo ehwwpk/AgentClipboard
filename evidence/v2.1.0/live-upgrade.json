@@ -1,0 +1,8 @@
+{
+  "status": "passed",
+  "old_connection": "2.0.0",
+  "installed": "2.1.0",
+  "fresh_connection": "2.1.0",
+  "stale_connection_detected": true,
+  "slot_id_and_text_preserved": true
+}

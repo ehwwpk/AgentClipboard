@@ -62,6 +62,7 @@ def driver(root, exe, sequence):
 def codex_command(codex, root, model):
     args = [str(codex), "exec", "--ignore-user-config", "--ephemeral", "--json", "--skip-git-repo-check",
             "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "plugins",
+            "--disable", "apps", "--disable", "computer_use", "--disable", "remote_plugin",
             "-c", 'model_reasoning_effort="low"', "-C", str(root)]
     if model:
         args.extend(["--model", model])
