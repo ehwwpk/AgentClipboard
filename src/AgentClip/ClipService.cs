@@ -189,7 +189,12 @@ internal sealed class ClipService(Policy policy) : IDisposable
     private string Resolve(Arguments a) => (string)vault.Value.Metadata(Names.Reference(a.Required("ref",64)))["id"]!;
     private JsonObject List(Arguments a)
     {
-        a.Only("prefix","kind","scope","query","limit","cursor");
+        a.Only("slot","prefix","kind","scope","query","limit","cursor");
+        if (a.String("slot",64) is string slot)
+        {
+            a.Without("cannot be combined with slot", "prefix","kind","scope","query");
+            return vault.Value.SlotHistory(Names.Slot(slot),a.Int("limit",20,1,100),a.String("cursor",1024));
+        }
         var prefix = a.String("prefix",64);
         if (prefix != null && prefix.Any(c=> !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')))
             throw ClipError.Argument("prefix accepts ASCII letters, digits, dots, underscores and hyphens.", "prefix");
@@ -258,7 +263,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
         result["ok"]=true; result["workspace"]=policy.Workspace; result["version"]=Program.Version;
         result["contract_version"]="1"; result["policy"]=policy.Describe(); result["storage"]=vault.Value.Status();
         result["watcher"]=vault.Value.WatcherStatus();
-        result["capabilities"]=JsonWire.Strings(["text","html","image","files","snapshot","history","conditional_stage","request_replay"]);
+        result["capabilities"]=JsonWire.Strings(["text","html","image","files","snapshot","history","conditional_stage","request_replay","slot_history"]);
         return result;
     }
 

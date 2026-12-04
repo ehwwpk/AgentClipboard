@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `clip_list({"slot":"name"})` lists a slot's retained versions with `bound_at`, `unbound_at` and `current`. Restore a version with `from_id` and `replace:true`. History uses an additional table and keeps schema version 1, so 1.0.x and 1.1.0 clients can share the vault.
+- `clip_status` capabilities include `slot_history`.
+
 ## 1.1.0
 
 - Save to an existing slot in one call with `replace:true`. Use `if_current` when a writer needs to guard a concurrent edit. Purge a slot’s last binding and capture together with `purge:true`.

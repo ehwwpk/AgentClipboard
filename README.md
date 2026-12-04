@@ -141,12 +141,14 @@ args = ["serve"]
 | --- | --- | --- |
 | `clip_save` | `{"slot":"stone_albedo"}` | Captures supported clipboard formats. An unnamed save returns an ID. |
 | `clip_stage` | `{"ref":"mesh_files","as":"files"}` | Publishes the supported bundle or a selected kind. Returns actual formats and an observation when available. |
-| `clip_list` | `{"prefix":"stone","scope":"named"}` | Lists labels, IDs, sizes and kinds. Search and pagination are optional. |
+| `clip_list` | `{"prefix":"stone","scope":"named"}` | Lists labels, IDs, sizes and kinds. Search and pagination are optional. `{"slot":"stone_albedo"}` lists that name's versions. |
 | `clip_read` | `{"ref":"generation_prompt","view":"text","offset":0,"limit":256}` | Returns the requested preview. The default view shows metadata. |
 | `clip_drop` | `{"ref":"stone_normal"}` | Detaches the name and returns the ID. Dropping an unbound ID deletes the stored clip. |
 | `clip_status` | `{}` | Reports workspace, limits, vault usage, clipboard sequence and watcher state. |
 
 **Update a slot in one call.** Use `clip_save({"slot":"caption","text":"New caption","replace":true})` to create or replace deliberately. An existing binding is protected by default. For two agents editing the same slot, pass its last observed ID as `if_current`. A changed binding returns `slot_conflict` before capture when visible at preflight and is rechecked at commit. A replacement receipt includes `previous_id`. Add a second name with `clip_save({"slot":"backup","from_id":"<clip ID>"})`.
+
+**Version history.** `clip_list({"slot":"caption"})` lists the clips bound to a name, newest first, with `bound_at`, `unbound_at` and `current`. Restore one with `clip_save({"slot":"caption","from_id":"<clip ID>","replace":true})`. Replaced versions follow history retention, so they remain for `history_days` within `max_history_entries`. A binding made by a 1.1.0 or earlier client sharing the vault appears once this release displaces it, without `bound_at`.
 
 **Clean up and search.** `clip_drop({"ref":"caption","purge":true})` removes the name and deletes its current capture if it has no other names. Former versions follow history retention. Filtered search returns `scanned`, `candidates` and `search_complete`. Follow `next_cursor` to finish a partial search. Optional fields accept JSON null. An `invalid_argument` receipt names the field and the rule.
 

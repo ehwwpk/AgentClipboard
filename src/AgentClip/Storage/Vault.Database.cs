@@ -36,6 +36,7 @@ internal sealed partial class Vault
             using var journal = Statement(c, null, "PRAGMA journal_mode=WAL");
             if (!string.Equals(journal.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase))
                 throw new ClipError("vault_unavailable", "The vault could not enable write-ahead logging.", "Use a private directory on a local disk.");
+            EnsureSlotHistory(c);
             using var key = Statement(c, null, "SELECT value FROM settings WHERE name='auth_key'");
             if (key.ExecuteScalar() is not byte[] wrapped)
                 throw new ClipError("key_unavailable", "The vault authentication key is missing.", "Restore the complete vault from a trusted backup.");
@@ -179,11 +180,11 @@ internal sealed partial class Vault
         return value == null || value is DBNull ? 0 : Convert.ToInt64(value);
     }
 
-    private static void Exec(SqliteConnection c, SqliteTransaction? tx, string sql,
+    private static int Exec(SqliteConnection c, SqliteTransaction? tx, string sql,
         params (string Name, object? Value)[] parameters)
     {
         using var cmd = Statement(c, tx, sql, parameters);
-        cmd.ExecuteNonQuery();
+        return cmd.ExecuteNonQuery();
     }
 
     private static string Iso(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).ToString("O");
