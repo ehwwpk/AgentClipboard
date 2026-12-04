@@ -61,13 +61,20 @@ $beforeDesktop = [IO.File]::ReadAllText($desktopPath)
 $desktop = ConvertFrom-Json -InputObject $beforeDesktop
 if ($desktop.mcpServers.agentclipboard.command -ne $install.Executable -or $desktop.mcpServers.keep.command -ne 'keep.exe' -or
     !$beforeDesktop.Contains('12345678901234567890.123456789')) { throw 'Desktop data or numerical precision changed.' }
+$codexCli = Join-Path (Get-AppxPackage OpenAI.Codex).InstallLocation 'app\resources\codex.exe'
+& $codexCli mcp add zzz-fixture -- $install.Executable serve --workspace other --data-dir (Join-Path $Root 'unrelated vault') | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Could not seed a second stdio registration in the private Codex profile.' }
 $retry = & $Installer @parameters -Archive $Archive -NoPath
 if ($retry.Executable -ne $install.Executable -or $retry.Codex -ne 'enabled') { throw 'Repeated install was not idempotent.' }
 $inherited = & $Installer -InstallRoot $parameters.InstallRoot -Archive $Archive -NoPath
 if ($inherited.Workspace -ne 'interop' -or $inherited.Codex -ne 'enabled' -or $inherited.Ollama -ne 'adapter-installed') {
     throw 'Default setup did not inherit the existing workspace and data directory.'
 }
-$codexCli = Join-Path (Get-AppxPackage OpenAI.Codex).InstallLocation 'app\resources\codex.exe'
+$fresh = & $Installer -InstallRoot (Join-Path $Root 'second install') -Clients Codex,Ollama -Archive $Archive -NoPath -WarningAction SilentlyContinue
+$freshArgs = (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($fresh.McpConfig))).mcpServers.agentclipboard.args
+if ($fresh.Codex -ne 'existing-configuration' -or $fresh.Workspace -ne 'interop' -or $freshArgs[-1] -ne $parameters.DataDirectory) {
+    throw 'A new client did not inherit the correct binding from a multi-server Codex profile.'
+}
 $previous = & $codexCli mcp get agentclipboard --json | Out-String
 $parameters.Workspace = 'other'
 $conflict = & $Installer @parameters -Archive $Archive -NoPath -WarningAction SilentlyContinue
@@ -94,6 +101,7 @@ $checks = [ordered]@{
     claude_code=$install.ClaudeCode
     desktop_json_preserved=$true
     inherited_workspace_and_data_directory=$true
+    multiple_registered_codex_servers=$true
     descriptor=$install.McpConfig
 }
 $checks | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $Root 'result.json')

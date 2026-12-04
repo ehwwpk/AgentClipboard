@@ -192,8 +192,7 @@ function Register-ClaudeDesktop {
 }
 
 function Install-OllamaClient {
-    # The source blob is content-addressed so the one-command installer also pins its optional client.
-    $blob = '3481d6c90e17824e35ca1308cdbe9206e72be78c'
+    $clientUrl = 'https://raw.githubusercontent.com/ehwwpk/copy_anything/3f45b271ad2b72146c882a00500daaf8e26bd169/clients/ollama.ps1'
     $sha = '5dd51835a07637007ae3eff0fcaa310272c5144f6cbd92674743106a12003cff'
     $file = Join-Path $clientDir 'agentclip-ollama.ps1'
     if (![IO.File]::Exists($file) -or (Get-Sha256 $file) -ne $sha) {
@@ -203,11 +202,10 @@ function Install-OllamaClient {
             if ($local -and [IO.File]::Exists($local) -and (Get-Sha256 $local) -eq $sha) { [IO.File]::Copy($local,$tmp) }
             else {
                 $ProgressPreference = 'SilentlyContinue'
-                $source = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/ehwwpk/copy_anything/git/blobs/$blob" -Headers @{Accept='application/vnd.github+json'}
-                if ($source.sha -ne $blob -or $source.encoding -ne 'base64') { throw 'Unexpected GitHub source response.' }
-                [IO.File]::WriteAllBytes($tmp,[Convert]::FromBase64String($source.content))
+                Invoke-WebRequest -UseBasicParsing -Uri $clientUrl -OutFile $tmp
             }
             if ((Get-Sha256 $tmp) -ne $sha) { throw 'Ollama client SHA-256 mismatch.' }
+            Unblock-File -LiteralPath $tmp
             if ([IO.File]::Exists($file)) { [IO.File]::Replace($tmp,$file,[Management.Automation.Language.NullString]::Value) }
             else { [IO.File]::Move($tmp,$file) }
         } finally { if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) } }
@@ -298,8 +296,9 @@ try {
                 if ($codexClient) {
                     $records = & $codexClient mcp list --json
                     if ($LASTEXITCODE -ne 0) { throw 'Codex could not read its MCP configuration.' }
-                    $codexRecord = @(ConvertFrom-Json -InputObject ($records -join [Environment]::NewLine)) |
-                        Where-Object { $_.name -eq 'agentclipboard' } | Select-Object -First 1
+                    # Windows PowerShell emits a JSON array as one pipeline item. Enumerate the parsed records.
+                    $registeredServers = ConvertFrom-Json -InputObject ($records -join [Environment]::NewLine)
+                    $codexRecord = $registeredServers | Where-Object { $_.name -eq 'agentclipboard' } | Select-Object -First 1
                 }
             } catch { $targets.Codex='failed'; $failures.Add('Codex'); Write-Warning 'Codex could not read its MCP configuration.' }
         }
