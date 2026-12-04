@@ -84,7 +84,8 @@ def check_claude_local_model(claude, root, env, endpoint, model):
             "--tools", "", "--model", model, "--max-turns", "5", "--system-prompt",
             "Use the clipboard tool for clipboard facts. Report its result concisely."]
     readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
-    section = readme.split("### Give this to your agent\n", 1)[1]
+    section = readme.split("\n## ", 2)[1]
+    assert section.startswith("Agent setup\n"), "Keep the setup prompt in the first README section."
     setup_prompt = section.split("```text\n", 1)[1].split("\n```", 1)[0]
     checks = [
         ("clip_status", setup_prompt, "workspace", "interop"),

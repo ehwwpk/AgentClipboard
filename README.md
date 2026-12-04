@@ -1,18 +1,8 @@
 # AgentClipboard for Windows
 
-Copy an item once and give it a name. Call `clip_save` immediately after Copy. When you need it again, focus the destination, call `clip_stage`, then Paste. A **slot** is a name such as `stone_albedo`. A **clip ID** identifies an immutable capture. Both survive restarting the agent.
+<a name="give-this-to-your-agent"></a>
 
-## Quick install
-
-Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same six tools, slot names and workspace.
-
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1')))
-```
-
-The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. A workspace is a label for a group of clips. To create a separate group, choose a name such as `-Workspace shared`. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1) · [Download the ZIP and checksum](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.0.0)
-
-### Give this to your agent
+## Agent setup
 
 ```text
 Set up AgentClipboard for this Windows 11 x64 user. If this client already lists the clipboard tools, reuse that connection. Otherwise run the pinned PowerShell command at https://github.com/ehwwpk/AgentClipboard#quick-install on my desktop and reconnect this client. Keep the workspace chosen by the installer.
@@ -20,7 +10,15 @@ Set up AgentClipboard for this Windows 11 x64 user. If this client already lists
 Call mcp__agentclipboard__clip_status (clip_status) exactly once, with empty arguments. Return the workspace and clipboard_available fields from the tool result as JSON.
 ```
 
-Use the tool receipt when an agent summarizes its answer in prose. For a quick save/read check, have it save a unique made-up phrase with `clip_save({"text":"..."})`, read the returned `id` with `clip_read({"ref":"<id>","view":"text"})`, compare the text exactly, then remove that ID with `clip_drop({"ref":"<id>"})`. This checks storage and retrieval while preserving the current Windows clipboard and existing named slots.
+## Quick install
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1')))
+```
+
+Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same six tools, slot names and workspace.
+
+The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. A workspace is a label for a group of clips. To create a separate group, choose a name such as `-Workspace shared`. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1) · [Download the ZIP and checksum](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.0.0)
 
 ### First check by client
 
@@ -39,9 +37,13 @@ agentclip-ollama -Model qwen3:0.6b -Prompt 'Use clip_status and tell me the work
 
 `ollama list` shows your installed models. If you want the small model used in verification, run `ollama pull qwen3:0.6b` once. For automation, `-Json` returns the answer and the actual tool calls. Check that the expected call has `ok: true` before treating an action as complete. `-Stdin` accepts a UTF-8 prompt from another process. The adapter reads instructions and JSON schemas from the running MCP server on every invocation and sends tool receipts back to the model through Ollama’s local API. A Claude Code session using Ollama as its model provider can use the Claude Code registration directly. [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling) · [Claude Code with Ollama](https://docs.ollama.com/integrations/claude-code) · [Claude Code MCP](https://code.claude.com/docs/en/mcp)
 
+Use the tool receipt when an agent summarizes its answer in prose. For a quick save/read check, have it save a unique made-up phrase with `clip_save({"text":"..."})`, read the returned `id` with `clip_read({"ref":"<id>","view":"text"})`, compare the text exactly, then remove that ID with `clip_drop({"ref":"<id>"})`. This checks storage and retrieval while preserving the current Windows clipboard and existing named slots.
+
 Try a handoff across two clients. In the first, ask “Save the text `Copper 17` in slot `handoff`.” In the second, ask “Read the text in slot `handoff`.” To paste it, ask the second client to stage `handoff` as text, focus an empty text field, press Ctrl+V and verify the characters. Both clients need the same Windows account, workspace and data directory. Clipboard staging and pasting also require the same window station. [Cross-client verification](evidence/multi-client.json)
 
 ## Save and paste by name
+
+Copy an item once and give it a name. Call `clip_save` immediately after Copy. When you need it again, focus the destination, call `clip_stage`, then Paste. A **slot** is a name such as `stone_albedo`. A **clip ID** identifies an immutable capture. Both survive restarting the agent.
 
 ```text
 UI: Copy Image on the first texture
