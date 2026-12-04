@@ -1,0 +1,22 @@
+{
+  "powershell": "5.1.26100.9711",
+  "live_release_download": true,
+  "immutable_script_download": true,
+  "desktop_codex_without_path": true,
+  "repeat_install": true,
+  "existing_config_preserved": true,
+  "invalid_zip_refused": true,
+  "user_path_checked_in_private_registry": true,
+  "codex_discovered_tools": [
+    "clip_drop",
+    "clip_list",
+    "clip_read",
+    "clip_save",
+    "clip_stage",
+    "clip_status"
+  ],
+  "codex_auth_status": "unsupported",
+  "downloaded_install_native_text_paste": true,
+  "executable_sha256": "d3e1d6ffe1866b712853c21ca925eec02c09747230a59e9dfa2022aa78beb53e",
+  "managed_sha256": "40f4cdf43d69dff62bd5d8c9ec82c79eadb55cf3b621cd145614f376ff982360"
+}

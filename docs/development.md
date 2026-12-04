@@ -35,7 +35,19 @@ Use a disposable interactive Windows profile for a foreground acceptance run. Ke
 2. Record both source files' SHA-256 hashes. Copy unrelated text. Focus the empty Explorer folder, stage `mesh_files` and press Ctrl+V. Hash the two copies and confirm the originals still exist.
 3. Focus an image-paste destination, stage `stone_albedo`, paste and compare decoded RGBA. Focus the text editor, stage `generation_prompt` and verify the exact characters. Repeat the image paste.
 4. Exit and restart the MCP server in the same workspace. Stage and paste `stone_albedo` again. Run the two-direction sentinel test in the README with the actual UI driver.
-5. To assess Unity, record the Unity version, specific field or asset operation and what arrived. Text fields, filesystem assets and Unity's private serialized clipboard have different receiver contracts.
+5. To assess another Unity operation, record the Unity version, specific field or asset operation and what arrived. The model check below covers importing delivered files.
+
+## Optional application checks
+
+Run these from the checkout on a Windows machine with the selected desktop applications installed. Supply the actual executable paths. The Excel and Explorer fixtures use private Windows clipboards. The model check opens a new temporary project in each editor.
+
+```powershell
+python tests/station.py -- python tests/interop/excel.py "$agentClipExe" "$excelExe" --report evidence/interop-excel.json
+python tests/interop/models.py "$agentClipExe" --blender "$blenderExe" --unity "$unityExe" --unity-version 6000.3.8f1 --report evidence/interop-models.json
+python tests/station.py -- python tests/portable/install.py install.ps1 artifacts/AgentClipboard-1.0.0-win-x64.zip
+```
+
+The installer check downloads the actual public release. It tests Windows PowerShell 5.1 with only System32 on PATH, a temporary Codex profile, and a separate registry key for the user PATH check. Use `--public-script <immutable installer URL>` to include the published one-command entry point.
 
 The checked-in verification report lists the Windows build, browser, desktop surface, client versions and executed gates. Foreground Explorer and application-specific tests should identify their actual receiver.
 
