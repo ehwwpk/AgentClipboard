@@ -28,7 +28,12 @@ try {
     # Source and verification receipts live on GitHub. Keep the portable README's links usable after extraction.
     $readme = Join-Path $releaseDir 'README.md'
     $webRoot = "https://github.com/ehwwpk/AgentClipboard/blob/v$version/"
-    $portableReadme = [regex]::Replace([IO.File]::ReadAllText($readme), '\]\((?=(?:evidence/|tests/|install\.ps1\)))', "]($webRoot")
+    $portableReadme = [regex]::Replace([IO.File]::ReadAllText($readme), '\]\((?=(?:evidence/|tests/))', "]($webRoot")
+    # The public installer pins this ZIP's digest after publication. Never embed the previous installer in the ZIP.
+    $quickInstall = 'https://github.com/ehwwpk/AgentClipboard#quick-install'
+    $portableReadme = $portableReadme.Replace('](install.ps1)', "]($quickInstall)")
+    $portableReadme = [regex]::Replace($portableReadme, '(?s)<!-- release-installer:start -->.*?<!-- release-installer:end -->',
+        "Run the [pinned Windows installer]($quickInstall) to connect your clients. To use this extracted copy directly, run ``.\agentclip.exe doctor`` in PowerShell.")
     [IO.File]::WriteAllText($readme,$portableReadme,[Text.UTF8Encoding]::new($false))
     Copy-Item -LiteralPath (Join-Path $repo 'docs'),(Join-Path $repo 'examples'),(Join-Path $repo 'clients') -Destination $releaseDir -Recurse
     & (Join-Path $PSScriptRoot 'inventory.ps1') -PublishDir $releaseDir -ProjectDir $project

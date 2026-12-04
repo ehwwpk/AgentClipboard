@@ -50,6 +50,24 @@ internal static class FaultChecks
                 });
             }
 
+            using (var destination = LocalFiles.OpenDeliveryFolder(temp, [temp], policy.DataDir, create: false))
+            {
+                const string name = "published.bin";
+                using var first = LocalFiles.CreateRenamable(destination.Handle, "first-staged.tmp");
+                using var second = LocalFiles.CreateRenamable(destination.Handle, "second-staged.tmp");
+                RandomAccess.Write(second, new byte[] { 42 }, 0);
+                Check("both staged writers start with a free name", !LocalFiles.Exists(destination.Handle, name));
+                Check("only the first publisher can claim the name", LocalFiles.TryPublishNew(first, name));
+                first.Dispose();
+                Check("the second publisher observes the collision at rename time", !LocalFiles.TryPublishNew(second, name));
+                var published = Path.Combine(temp, name);
+                File.Delete(published);
+                LocalFiles.PublishAfterCollision(destination.Handle, second, name);
+                second.Dispose();
+                Check("an authorized collision can publish after the earlier file disappears",
+                    File.ReadAllBytes(published).SequenceEqual(new byte[] { 42 }));
+            }
+
             using (var writer = new FileStream(a, FileMode.Open, FileAccess.Write, FileShare.Read))
             {
                 await Expect("snapshot refuses a concurrent writer", "source_unavailable", () =>

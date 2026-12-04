@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0
+
+- Folder delivery verifies and pins the destination's ancestry before creating subfolders, including when an approved root contains the private vault.
+- Delivery contract 2 replaces the per-file `replaced` boolean with `outcome`. It reports `created` or `delivered_after_collision` from the publishing rename operations.
+
 ## 1.2.0
 
 - `clip_deliver` writes a saved file or image clip into a folder under a delivery root, such as a Unity project's Assets folder. Configure roots with `deliver_roots` or `--deliver-root`. Files are written under a temporary name and renamed into place. An existing name is kept unless `if_exists:"replace"` is set, and a replacement keeps the destination path. Receipts list each file's size and SHA-256.

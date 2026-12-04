@@ -141,7 +141,7 @@ internal static class LocalFiles
     // Open, and optionally create, a folder beneath a delivery root. Every component is opened
     // relative to its verified parent, so links and reparse points are refused rather than
     // followed. The vault directory is never a destination, even inside a configured root.
-    internal static SafeFileHandle OpenDeliveryFolder(string input, IReadOnlyList<string> roots, string vault, bool create)
+    internal static DeliveryFolder OpenDeliveryFolder(string input, IReadOnlyList<string> roots, string vault, bool create)
     {
         var path = Normalize(input);
         if (roots.Count == 0) throw DeliverRootRequired();
@@ -154,47 +154,58 @@ internal static class LocalFiles
             break;
         }
         if (root == null || relative == null) throw Denied();
-        string rootGuidPath, vaultGuidPath;
-        SafeFileHandle folder;
-        SafeFileHandle anchorHandle;
-        try { anchorHandle = Walk(root, false); }
-        catch (ClipError e) when (e.Code == "source_missing")
-        { throw new ClipError("folder_missing", "The delivery root does not exist.", "Create the configured delivery root folder."); }
-        using (var anchor = anchorHandle)
-        {
-            if (!IsDirectory(Info(anchor))) throw Denied();
-            rootGuidPath = FinalPath(anchor, 1);
-            folder = relative.Length == 0 ? Walk(root, false) : Folders(anchor, relative.Split('\\'), create);
-        }
+        var folder = new DeliveryFolder();
         try
         {
-            using (var vaultDirectory = Walk(Normalize(vault), false)) vaultGuidPath = FinalPath(vaultDirectory, 1);
-            var final = FinalPath(folder, 1);
-            if (!IsDirectory(Info(folder)) || !Beneath(final, rootGuidPath, StringComparison.Ordinal) ||
-                Beneath(final, vaultGuidPath, StringComparison.OrdinalIgnoreCase)) throw Denied();
+            folder.OpenExistingPath(Normalize(vault));
+            string vaultPath = FinalPath(folder.Handle, 1);
+            try { folder.OpenExistingPath(root); }
+            catch (ClipError e) when (e.Code == "source_missing")
+            { throw new ClipError("folder_missing", "The delivery root does not exist.", "Create the configured delivery root folder."); }
+            string rootPath = FinalPath(folder.Handle, 1);
+            if (Beneath(rootPath, vaultPath, StringComparison.OrdinalIgnoreCase)) throw Denied();
+
+            foreach (string component in relative.Split('\\', StringSplitOptions.RemoveEmptyEntries))
+            {
+                // Only a checked, pinned parent can receive a new child. Check the child before
+                // descending again, including when Windows resolved an alternate spelling.
+                try { folder.OpenChild(component, create); }
+                catch (ClipError e) when (e.Code == "source_missing") { throw FolderMissing(); }
+                string final = FinalPath(folder.Handle, 1);
+                if (!Beneath(final, rootPath, StringComparison.Ordinal) ||
+                    Beneath(final, vaultPath, StringComparison.OrdinalIgnoreCase)) throw Denied();
+            }
             return folder;
         }
         catch { folder.Dispose(); throw; }
     }
 
-    private static SafeFileHandle Folders(SafeFileHandle anchor, string[] components, bool create)
+    // Keep both directory chains in place through publication. An open descendant alone does
+    // not establish that all of its ancestors will keep their verified names.
+    internal sealed class DeliveryFolder : IDisposable
     {
-        SafeFileHandle? current = null;
-        try
+        private readonly List<SafeFileHandle> pinned = [];
+        internal SafeFileHandle Handle => pinned[^1];
+
+        internal void OpenExistingPath(string normalized)
         {
-            foreach (var component in components)
-            {
-                SafeFileHandle next;
-                try { next = Directory(current ?? anchor, component, openOrCreate: create); }
-                catch (ClipError e) when (e.Code == "source_missing") { throw FolderMissing(); }
-                current?.Dispose();
-                current = next;
-            }
-            var result = current!;
-            current = null;
-            return result;
+            pinned.Add(OpenVolume(normalized[0]));
+            foreach (string component in normalized[3..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
+                OpenChild(component, create: false);
         }
-        finally { current?.Dispose(); }
+
+        internal void OpenChild(string name, bool create)
+        {
+            var child = Relative(Handle, name, ReadAttributes | Traverse, ShareRead | ShareWrite,
+                create ? OpenIf : Open, create ? DirectoryFile : 0);
+            pinned.Add(child);
+            if (!IsDirectory(Info(child))) throw Denied();
+        }
+
+        public void Dispose()
+        {
+            for (int i = pinned.Count - 1; i >= 0; i--) pinned[i].Dispose();
+        }
     }
 
     private static string? RelativeToAllowedRoot(string path, string root)
@@ -303,12 +314,37 @@ internal static class LocalFiles
         return true;
     }
 
+    internal static bool TryPublishNew(SafeFileHandle staged, string name)
+    {
+        int error = RenameError(staged, name, replace: false);
+        if (error == 0) return true;
+        if (error is 80 or 183) return false;
+        throw FromError(error);
+    }
+
+    internal static void PublishAfterCollision(SafeFileHandle target, SafeFileHandle staged, string name)
+    {
+        // Another publisher may have completed its rename and still be closing the handle.
+        // Windows reports access denied or a sharing violation for an open destination.
+        ReadOnlySpan<int> delaysMs = [1, 4, 16];
+        for (int attempt = 0; ; attempt++)
+        {
+            // An absent name is allowed here. A directory or reparse point is still refused.
+            Exists(target, name);
+            int error = RenameError(staged, name, replace: true);
+            if (error == 0) return;
+            if (error is 80 or 183) throw DestinationExists();
+            if (error is not (5 or 32) || attempt == delaysMs.Length) throw FromError(error);
+            Thread.Sleep(delaysMs[attempt]);
+        }
+    }
+
     // Rename within the file's current directory. At the native layer a simple name with no root
     // handle renames in place without resolving any path, and replacing swaps the directory entry
     // without following links. SetFileInformationByHandle(FileRenameInfo) cannot be used here:
     // kernelbase converts every name to a DOS path first, so a bare name resolves against the
     // process's current directory and the file would move there or fail across volumes.
-    internal static unsafe void RenameInPlace(SafeFileHandle file, string name, bool replace)
+    private static unsafe int RenameError(SafeFileHandle file, string name, bool replace)
     {
         ValidateName(name);
         int nameBytes = checked(name.Length * sizeof(char));
@@ -321,9 +357,7 @@ internal static class LocalFiles
         header->FileNameLength = (uint)nameBytes;
         name.AsSpan().CopyTo(new Span<char>(buffer + nameOffset, name.Length));
         int status = NtSetInformationFile(file, out _, buffer, (uint)size, FileRenameInformation);
-        if (status >= 0) return;
-        int error = (int)RtlNtStatusToDosError(status);
-        throw error is 80 or 183 ? DestinationExists() : FromError(error);
+        return status >= 0 ? 0 : (int)RtlNtStatusToDosError(status);
     }
 
     internal static void FlushToDisk(SafeFileHandle file)

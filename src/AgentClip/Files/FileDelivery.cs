@@ -12,6 +12,8 @@ internal sealed record DeliveryItem(string Name, byte[] Bytes);
 // path, like Unity .meta files, keep their identity.
 internal sealed class FileDelivery(Policy policy)
 {
+    internal const string Created = "created";
+    internal const string DeliveredAfterCollision = "delivered_after_collision";
     private const string TemporaryPrefix = ".agentclip-";
     private const string TemporarySuffix = ".tmp";
     private const int WriteChunk = 1 << 16;
@@ -30,12 +32,14 @@ internal sealed class FileDelivery(Policy policy)
                     "Save the files as separate clips and deliver each one.");
         }
 
-        using var target = LocalFiles.OpenDeliveryFolder(folder, policy.DeliverRoots, policy.DataDir, createFolders);
-        var existed = items.Select(item => LocalFiles.Exists(target, item.Name)).ToArray();
-        if (!replace && existed.Any(found => found)) throw LocalFiles.DestinationExists();
+        using var directory = LocalFiles.OpenDeliveryFolder(folder, policy.DeliverRoots, policy.DataDir, createFolders);
+        var target = directory.Handle;
+        foreach (var item in items)
+            if (LocalFiles.Exists(target, item.Name) && !replace) throw LocalFiles.DestinationExists();
         LocalFiles.EnsureFreeSpace(target, items.Sum(item => item.Bytes.LongLength));
 
         var staged = new List<SafeFileHandle>(items.Count);
+        var outcomes = new string[items.Count];
         int renamed = 0;
         try
         {
@@ -45,10 +49,11 @@ internal sealed class FileDelivery(Policy policy)
                 staged.Add(LocalFiles.CreateRenamable(target, TemporaryPrefix + Guid.NewGuid().ToString("N") + TemporarySuffix));
                 FileManager.SourceIo(() => { Write(staged[^1], item.Bytes, ct); return true; });
             }
-            // Past this point each rename publishes one complete file. Without replace, a name
-            // created concurrently since the check above still fails the rename atomically.
             for (; renamed < items.Count; renamed++)
-                LocalFiles.RenameInPlace(staged[renamed], items[renamed].Name, replace);
+            {
+                outcomes[renamed] = Publish(target, staged[renamed], items[renamed].Name, replace);
+                staged[renamed].Dispose();
+            }
         }
         catch (ClipError e) when (renamed > 0)
         {
@@ -61,8 +66,8 @@ internal sealed class FileDelivery(Policy policy)
                 // Best effort. A remaining temporary file is ignored by importers and holds no new name.
                 try { LocalFiles.MarkForDeletion(staged[i]); }
                 catch (ClipError) { }
+                finally { staged[i].Dispose(); }
             }
-            foreach (var handle in staged) handle.Dispose();
         }
 
         var files = new JsonArray();
@@ -70,10 +75,18 @@ internal sealed class FileDelivery(Policy policy)
             files.Add((JsonNode)new JsonObject
             {
                 ["name"] = items[i].Name, ["bytes"] = items[i].Bytes.LongLength,
-                ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(items[i].Bytes)), ["replaced"] = existed[i]
+                ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(items[i].Bytes)), ["outcome"] = outcomes[i]
             });
         // Like every other receipt, this one carries no local path. The caller chose the folder.
         return new JsonObject { ["ok"] = true, ["state"] = "delivered", ["files"] = files };
+    }
+
+    private static string Publish(SafeFileHandle target, SafeFileHandle staged, string name, bool replace)
+    {
+        if (LocalFiles.TryPublishNew(staged, name)) return Created;
+        if (!replace) throw LocalFiles.DestinationExists();
+        LocalFiles.PublishAfterCollision(target, staged, name);
+        return DeliveredAfterCollision;
     }
 
     // A reference clip delivers the current bytes of each referenced file, bounded like a snapshot.

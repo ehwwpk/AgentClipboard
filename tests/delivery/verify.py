@@ -6,11 +6,13 @@ semantics, partial failure, and confinement against junctions, dot segments and 
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 
 from PIL import Image
 
@@ -65,7 +67,8 @@ class Suite:
                    refused["code"] == "deliver_root_required")
         status = self.call("clip_status", {})
         self.check("status advertises delivery and slot history with the delivery root count",
-                   {"delivery", "slot_history"} <= set(status["capabilities"]) and status["policy"]["deliver_roots"] == 1)
+                   status["contract_version"] == "2" and {"delivery", "slot_history"} <= set(status["capabilities"])
+                   and status["policy"]["deliver_roots"] == 1)
 
     def snapshots(self) -> tuple[Path, dict[str, bytes]]:
         obj, mtl = self.imports / "stone.obj", self.imports / "stone.mtl"
@@ -84,9 +87,10 @@ class Suite:
                    and {p.name: p.read_bytes() for p in target.iterdir()} == originals)
         self.check("delivered files are renamed in their folder, never into the server's working directory",
                    not any(self.cwd.iterdir()))
-        self.check("the receipt lists name, size, SHA-256 and replacement in clip order without a local path",
-                   [(f["name"], f["bytes"], f["sha256"], f["replaced"]) for f in receipt["files"]] ==
-                   [(n, len(b), hashlib.sha256(b).hexdigest(), False) for n, b in originals.items()]
+        self.check("the receipt lists name, size, SHA-256 and publication outcome in clip order without a local path",
+                   [(f["name"], f["bytes"], f["sha256"], f["outcome"]) for f in receipt["files"]] ==
+                   [(n, len(b), hashlib.sha256(b).hexdigest(), "created") for n, b in originals.items()]
+                   and all("replaced" not in f for f in receipt["files"])
                    and str(self.root).casefold() not in json.dumps(receipt, ensure_ascii=False).casefold())
         stamps = {p.name: p.stat().st_mtime_ns for p in target.iterdir()}
         exists = self.deliver({"ref": "stone", "folder": str(target)}, expect=False)
@@ -94,8 +98,9 @@ class Suite:
                    exists["code"] == "destination_exists" and {p.name: p.stat().st_mtime_ns for p in target.iterdir()} == stamps)
         (target / "stone.obj").write_text("edited in the destination", encoding="utf-8")
         replaced = self.deliver({"ref": "stone", "folder": str(target), "if_exists": "replace"})
-        self.check("replace restores content at the same paths and reports each replacement",
-                   {p.name: p.read_bytes() for p in target.iterdir()} == originals and all(f["replaced"] for f in replaced["files"]))
+        self.check("replace restores content at the same paths and reports each observed collision",
+                   {p.name: p.read_bytes() for p in target.iterdir()} == originals
+                   and all(f["outcome"] == "delivered_after_collision" for f in replaced["files"]))
         self.check("no temporary file remains after a delivery", not self.leftovers())
         return target, originals
 
@@ -145,6 +150,31 @@ class Suite:
         self.check("a folder with a delivered file's name is never replaced",
                    blocked["code"] == "destination_exists" and (clash / "live notes.txt").is_dir())
 
+    def competing_writers(self):
+        files = [self.imports / f"part-{i}.bin" for i in range(8)]
+        for index, slot in enumerate(("first", "second")):
+            for file in files:
+                file.write_bytes(bytes([index]) * (256 * 1024))
+            self.call("clip_save", {"slot": slot, "files": list(map(str, files)), "file_mode": "snapshot"})
+        target = self.assets / "Concurrent"
+        target.mkdir()
+        start = threading.Barrier(2, timeout=10)
+
+        def publish(slot):
+            start.wait()
+            return self.deliver({"ref": slot, "folder": str(target), "if_exists": "replace"})["files"]
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            first, second = workers.map(publish, ("first", "second"))
+        self.check("two independent writers report one creation and one collision for each new name",
+                   [f["name"] for f in first] == [f["name"] for f in second] == [f.name for f in files]
+                   and all({a["outcome"], b["outcome"]} == {"created", "delivered_after_collision"}
+                           for a, b in zip(first, second)))
+        winners = [f for f in first + second if f["outcome"] == "delivered_after_collision"]
+        self.check("the destination bytes match the receipt of its last publisher",
+                   all(hashlib.sha256((target / f["name"]).read_bytes()).hexdigest() == f["sha256"] for f in winners))
+        self.check("both concurrent deliveries cleaned up their staging files", not self.leftovers())
+
     def confinement(self):
         outside = self.root / "Outside"
         outside.mkdir()
@@ -160,6 +190,25 @@ class Suite:
         vault = self.deliver({"ref": "stone", "folder": str(self.vault)}, deliver=[self.root], expect=False)
         self.check("the private vault is never a destination, even inside a delivery root",
                    vault["code"] == "path_denied" and not (self.vault / "stone.obj").exists())
+        existing = self.vault / "Existing"
+        existing.mkdir()
+
+        def vault_tree():
+            return {p.relative_to(self.vault): (hashlib.sha256(p.read_bytes()).digest() if p.is_file() else None)
+                    for p in self.vault.rglob("*")}
+
+        original_tree = vault_tree()
+        for label, root, folder in (("overlapping root", self.root, self.vault), ("vault root", self.vault, self.vault),
+                                    ("root inside the vault", existing, existing),
+                                    ("case variant", self.root, self.vault.with_name(self.vault.name.upper()) / "Existing")):
+            denied = self.deliver({"ref": "stone", "folder": str(folder / "New" / "Child"), "create_folders": True},
+                                  deliver=[root], expect=False)
+            self.check(f"denied subfolder creation preserves the entire vault ({label})",
+                       denied["code"] == "path_denied" and vault_tree() == original_tree)
+        sibling = self.root / (self.vault.name + " artwork") / "New"
+        self.deliver({"ref": "stone", "folder": str(sibling), "create_folders": True}, deliver=[self.root])
+        self.check("a sibling sharing the vault name prefix can receive new folders and files",
+                   (sibling / "stone.obj").is_file() and vault_tree() == original_tree)
         gone = self.root / "Missing Root"
         missing = self.deliver({"ref": "stone", "folder": str(gone)}, deliver=[gone], expect=False)
         self.check("a missing delivery root is reported", missing["code"] == "folder_missing" and not gone.exists())
@@ -179,6 +228,7 @@ def main():
             suite.partial(target, originals)
             suite.images()
             suite.references()
+            suite.competing_writers()
             suite.confinement()
             result["status"] = "passed"
         except Exception as error:

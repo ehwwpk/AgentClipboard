@@ -1,4 +1,4 @@
-# Contract version 1
+# Contract version 2
 
 Each successful MCP call returns a JSON object in `structuredContent` and the same compact JSON in a text block. An explicit thumbnail adds one PNG image block. Domain failures set `isError` and carry `ok:false`, `code`, `message`, `retryable` and `next`. Rejected paths and clip payloads stay out of errors.
 
@@ -22,7 +22,11 @@ For a nonempty search, `scanned` counts clips inspected on this page. `candidate
 
 With `purge:true` a slot drop also deletes its current clip when the last binding is removed, in the same transaction. Earlier versions retain their independent IDs and history lifetime. Existing file leases keep staged copies available to paste consumers.
 
-`clip_deliver` writes a file or image clip into `folder`, which must be at or beneath a delivery root. `as` selects `files` or `image`. The default, `auto`, prefers files. A snapshot delivers frozen bytes, and a reference delivers each file's current bytes within the snapshot limits. An image delivery requires a plain `name` ending in `.png` and writes the retained PNG stream. `create_folders:true` creates missing folders beneath the root, never the root itself. Without `if_exists:"replace"`, any existing name fails with `destination_exists` before anything is written. A folder with a delivered file's name always fails that way. Each file is written and flushed under a `.agentclip-<hex>.tmp` name in the destination, then renamed into place. A replacement swaps the directory entry, keeping the path and never writing through a link. A rename failure after earlier renames returns the original error with `delivered`, the names already published. Remaining temporary files are deleted. The receipt lists `name`, `bytes`, `sha256` and `replaced` for each file in clip order. Folder components are opened relative to their verified parent. Reparse points, dot segments and the vault directory are refused. The live clipboard is unchanged.
+`clip_deliver` writes a file or image clip into `folder`, which must be at or beneath a delivery root. `as` selects `files` or `image`. The default, `auto`, prefers files. A snapshot delivers frozen bytes, and a reference delivers each file's current bytes within the snapshot limits. An image delivery requires a plain `name` ending in `.png` and writes the retained PNG stream. With `create_folders:true`, each new directory is created from a verified parent beneath an existing delivery root. Directory handles keep the authorized path in place throughout publication. Reparse points, dot segments and the private vault are refused.
+
+Each file is staged and flushed under a temporary name, then renamed into place. The default policy checks the batch for existing names before staging and each rename still requires a free name. A collision returns `destination_exists`. With `if_exists:"replace"`, a collision permits a second rename that swaps the directory entry while keeping the path. A failure after earlier renames includes their names in `delivered`. Staging and publication leave the live clipboard unchanged.
+
+Each successful file receipt has `name`, `bytes`, `sha256` and `outcome`, in clip order. `created` means the rename claimed a free name. `delivered_after_collision` means the first rename encountered an occupied name and the authorized second rename succeeded. The earlier occupant could have disappeared between those operations. Contract 2 replaces the contract 1 `replaced` boolean with this outcome.
 
 ## Formats and destination fidelity
 

@@ -66,7 +66,8 @@ internal static class ToolCatalog
     }
 
     private static Tool Tool(string name, string description, JsonObject fields, string[] required,
-        string[] successRequired, bool read = false, bool destructive = false, JsonObject? dependencies = null)
+        string[] successRequired, bool read = false, bool destructive = false, JsonObject? dependencies = null,
+        JsonObject? outputProperties = null)
     {
         var input = new JsonObject { ["type"] = "object", ["properties"] = fields,
             ["required"] = JsonWire.Strings(required), ["additionalProperties"] = false };
@@ -79,9 +80,11 @@ internal static class ToolCatalog
         }
         if (dependencies != null) input["dependentSchemas"] = dependencies;
         // Errors have their own domain envelope. Extensions carry type-specific metadata.
-        var props = new JsonObject { ["ok"] = new JsonObject { ["type"] = "boolean" } };
+        var props = outputProperties ?? new JsonObject();
+        props["ok"] = new JsonObject { ["type"] = "boolean" };
         foreach (var field in successRequired)
         {
+            if (props.ContainsKey(field)) continue;
             string type = field switch { "items" or "formats" or "kinds" or "files" => "array", "policy" or "storage" => "object", _ => "string" };
             props[field] = new JsonObject { ["type"] = type };
         }
@@ -124,7 +127,20 @@ internal static class ToolCatalog
             ["name"]=WithHelp(Str(255), "Image deliveries only. File name ending in .png."),
             ["if_exists"]=WithHelp(Choice(["fail","replace"],"fail"), "replace overwrites same-named files in place and keeps their paths."),
             ["create_folders"]=WithHelp(Flag(), "Create missing folders beneath the delivery root.") },
-            ["ref","folder"], ["id","state","files"], destructive:true),
+            ["ref","folder"], ["id","state","files"], destructive:true, outputProperties: new()
+            {
+                ["files"] = new JsonObject { ["type"] = "array", ["minItems"] = 1, ["items"] = new JsonObject
+                {
+                    ["type"] = "object", ["required"] = JsonWire.Strings(["name","bytes","sha256","outcome"]),
+                    ["properties"] = new JsonObject
+                    {
+                        ["name"] = Str(255), ["bytes"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0 },
+                        ["sha256"] = new JsonObject { ["type"] = "string", ["pattern"] = "^[0-9a-f]{64}$" },
+                        ["outcome"] = WithHelp(Choice([FileDelivery.Created, FileDelivery.DeliveredAfterCollision]),
+                            "created means publication claimed a free name. delivered_after_collision means a name collision was observed and the authorized replacement then succeeded.")
+                    }
+                } }
+            }),
         Tool("clip_list", "List metadata and names. Query labels, text and basenames. A search reports scanned and candidates for this page. Follow next_cursor while search_complete is false. With slot, list that name's retained versions, newest first.", new()
         { ["slot"]=WithHelp(Str(64), "Version history of one slot. Restore a version with clip_save from_id and replace:true. Not combinable with prefix, kind, scope or query."),
             ["prefix"]=Str(64), ["kind"]=Choice(Kinds), ["scope"]=Choice(["named","history","all"],"named"),

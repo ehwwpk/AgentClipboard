@@ -302,7 +302,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
         a.Only();
         var result = native.Value.Status();
         result["ok"]=true; result["workspace"]=policy.Workspace; result["version"]=Program.Version;
-        result["contract_version"]="1"; result["policy"]=policy.Describe(); result["storage"]=vault.Value.Status();
+        result["contract_version"]="2"; result["policy"]=policy.Describe(); result["storage"]=vault.Value.Status();
         result["watcher"]=vault.Value.WatcherStatus();
         result["capabilities"]=JsonWire.Strings(["text","html","image","files","snapshot","history","conditional_stage","request_replay","delivery","slot_history"]);
         return result;

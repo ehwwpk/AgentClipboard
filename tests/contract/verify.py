@@ -241,6 +241,10 @@ class Contract:
                         self.check("clip_deliver writes saved files into a delivery root and returns no local path",
                                    [f["name"] for f in delivery["files"]] == [p.name for p in selected]
                                    and all((self.deliveries/p.name).read_bytes() == p.read_bytes() for p in selected))
+                        self.check("new delivery receipts report creation", all(f["outcome"] == "created" for f in delivery["files"]))
+                        repeated = await call("clip_deliver",{"ref":"mesh_files","folder":str(self.deliveries),"if_exists":"replace"})
+                        self.check("repeated delivery reports a collision for each published file",
+                                   all(f["outcome"] == "delivered_after_collision" for f in repeated["files"]))
                         await call("clip_stage",{"ref":"stone_normal"})
                         self.check("a second same-size named texture stages its own original PNG",
                                    self.witness.read("PNG")[:len(normal_png)]==normal_png)

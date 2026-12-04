@@ -7,13 +7,14 @@ Give a Windows desktop agent named clipboard slots. Copy text, images or files o
 ## Agent setup
 
 ```text
-Set up AgentClipboard for this Windows 11 x64 user. If this client already lists the clipboard tools, reuse that connection. Otherwise run the pinned PowerShell command at https://github.com/ehwwpk/AgentClipboard#quick-install on my desktop and reconnect this client. Keep the workspace chosen by the installer.
+Set up AgentClipboard for this Windows 11 x64 user. If connected, call mcp__agentclipboard__clip_status (clip_status) with empty arguments and check contract_version. If the tool is missing or the contract is older than 2, run the pinned PowerShell command at https://github.com/ehwwpk/AgentClipboard#quick-install on my desktop, keep the installer's workspace, reconnect, and check again.
 
-Call mcp__agentclipboard__clip_status (clip_status) exactly once, with empty arguments. Return the workspace and clipboard_available fields from the tool result as JSON.
+Return version, contract_version, workspace and clipboard_available from the live tool as JSON.
 ```
 
 ## Quick install
 
+<!-- release-installer:start -->
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/1436cc942321139b2f7ce7933a34e623c1c1c33c/install.ps1')))
 ```
@@ -21,6 +22,7 @@ Call mcp__agentclipboard__clip_status (clip_status) exactly once, with empty arg
 Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same seven tools, slot names and workspace.
 
 The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. Choose `-Workspace shared` to create another group. To upgrade a managed installation, run the new release’s command and reconnect. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/1436cc942321139b2f7ce7933a34e623c1c1c33c/install.ps1) · [Windows ZIP and SHA-256](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.2.0)
+<!-- release-installer:end -->
 
 **Excel.** Agents can stage tab-separated values and paste rectangular ranges. Excel 16.0 build 20625 explicitly marked its native formula-range copy private. AgentClipboard honors that marker. Use the workbook API to move formulas, styles or a protected source range. [Excel verification](evidence/v1.1.0/interop-excel.json)
 
@@ -80,7 +82,7 @@ From a source checkout, run the following in Windows PowerShell 5.1 or PowerShel
 ```
 
 - To select clients, append `-Clients ClaudeCode,Ollama` or any combination of `Codex`, `ClaudeCode`, `ClaudeDesktop` and `Ollama`. Rerun setup after installing another client. `-DataDirectory 'D:\AgentClipboard'` selects a shared vault for newly configured clients.
-- For offline installation, use the matching installer and `-Archive .\AgentClipboard-1.2.0-win-x64.zip`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
+- For offline installation, use the matching installer and `-Archive .\AgentClipboard-2.0.0-win-x64.zip`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
 - The generated stdio configuration lives in `clients\agentclipboard.mcp.json` under the installation directory. Standalone Ollama UIs manage their own tool connections. Codex may show `enabled` together with `Auth Unsupported` for local stdio. [Installer source](install.ps1) · [Local MCP clients](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 
 ### Manual extraction and registration
@@ -88,7 +90,7 @@ From a source checkout, run the following in Windows PowerShell 5.1 or PowerShel
 Use Windows 11 x64 and run the MCP client under the same signed-in Windows user and desktop as the applications it controls. Put the release ZIP and its matching `.sha256` file in the same directory. Run in PowerShell from that directory.
 
 ```powershell
-$zip = Get-Item '.\AgentClipboard-1.2.0-win-x64.zip'
+$zip = Get-Item '.\AgentClipboard-2.0.0-win-x64.zip'
 $expected = ((Get-Content "$($zip.FullName).sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
 Expand-Archive -LiteralPath $zip.FullName -DestinationPath .
@@ -194,7 +196,9 @@ clip_deliver({"ref":"stone","folder":"C:\\Projects\\Game\\Assets\\Stone","create
 clip_deliver({"ref":"stone_albedo","folder":"C:\\Projects\\Game\\Assets\\Stone","name":"stone_albedo.png"})
 ```
 
-File clips deliver each file under its saved name. A snapshot delivers its frozen bytes and a reference delivers the file's current bytes. An image clip delivers its retained PNG under the `.png` name you pass. Text and HTML clips are not delivered. An existing name fails with `destination_exists` unless `if_exists:"replace"` is set. Each file is written under a temporary `.agentclip-*.tmp` name, which Unity and most importers ignore, then renamed into place, so watchers never see a partial file. Replacing keeps the destination path, so Unity keeps the asset's `.meta` GUID and its references. If a later file in a multi-file delivery fails, the error lists the files already `delivered`. Junctions, symbolic links, dot segments and the private vault are refused. The receipt lists each file's name, size, SHA-256 and whether it replaced an existing file. Like other receipts, it contains no local path.
+File clips deliver each file under its saved name. A snapshot delivers its frozen bytes and a reference delivers the file's current bytes. An image clip delivers its retained PNG under the `.png` name you pass. Text and HTML clips are not delivered. An existing name fails with `destination_exists` unless `if_exists:"replace"` is set. Each file is written under a temporary `.agentclip-*.tmp` name, which Unity and most importers ignore, then renamed into place, so watchers never see a partial file. Replacing keeps the destination path, so Unity keeps the asset's `.meta` GUID and its references. If a later file in a multi-file delivery fails, the error lists the files already `delivered`. Junctions, symbolic links, dot segments and the private vault are refused.
+
+Check each file's name, size and SHA-256 in the receipt. With `contract_version:"2"`, its `outcome` is `created` when the file claimed a free name, or `delivered_after_collision` when an occupied name triggered an authorized second rename that succeeded. [Delivery contract](docs/contract.md)
 
 ## History, privacy and removal
 
