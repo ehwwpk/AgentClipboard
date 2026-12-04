@@ -1,0 +1,85 @@
+{
+  "powershell": "5.1.26100.9711",
+  "live_release_download": true,
+  "immutable_script_download": true,
+  "desktop_codex_without_path": true,
+  "repeat_install": true,
+  "existing_config_preserved": true,
+  "invalid_zip_refused": true,
+  "version": "1.1.0",
+  "claude_code": "registered",
+  "desktop_json_preserved": true,
+  "inherited_workspace_and_data_directory": true,
+  "multiple_registered_codex_servers": true,
+  "claude": {
+    "version": "2.1.334 (Claude Code)",
+    "user_scope_registration": true,
+    "status": "connected",
+    "discovered_tools": [
+      "clip_drop",
+      "clip_list",
+      "clip_read",
+      "clip_save",
+      "clip_stage",
+      "clip_status"
+    ],
+    "cloud_model_calls": 0,
+    "model_call": {
+      "provider": "local Ollama",
+      "model": "qwen3:0.6b",
+      "observed_tools": [
+        "clip_status",
+        "clip_read"
+      ],
+      "readme_setup_prompt": {
+        "sha256": "9ba721e9962f24601c16bb284bab2e0208a3429a21351986da9967d1430b9b81",
+        "workspace": "interop",
+        "clipboard_available": true,
+        "assistant_returned_matching_json": false
+      },
+      "verified_workspace": "interop",
+      "read_slot_saved_by_standalone_ollama": true
+    }
+  },
+  "ollama": {
+    "version": "0.40.19",
+    "model": "qwen3:0.6b",
+    "transport": "Ollama /api/chat to live MCP stdio",
+    "observed_calls": [
+      {
+        "tool": "clip_status",
+        "ok": true,
+        "code": null
+      },
+      {
+        "tool": "clip_save",
+        "ok": true,
+        "code": null
+      },
+      {
+        "tool": "clip_stage",
+        "ok": true,
+        "code": null
+      }
+    ],
+    "answer_used_workspace": true,
+    "native_text_paste": true
+  },
+  "adapter_sha256": "e0ed8b34dcad471e5042c4c88a707c329bfc7765b0a36fe4b10dfe6de1b09efb",
+  "public_installer_url": "https://raw.githubusercontent.com/ehwwpk/AgentClipboard/38f296a3e45a84d5639bd8c4aa698261b5fb39a3/install.ps1",
+  "user_path_checked_in_private_registry": true,
+  "codex_discovered_tools": [
+    "clip_drop",
+    "clip_list",
+    "clip_read",
+    "clip_save",
+    "clip_stage",
+    "clip_status"
+  ],
+  "codex_auth_status": "unsupported",
+  "codex_verified_workspace": "interop",
+  "codex_read_slot_saved_by_standalone_ollama": true,
+  "downloaded_install_native_text_paste": true,
+  "executable_sha256": "24c8bd97388a3ba8550f8df6c24d5a95263851b19db9b16a12ddae49c51f087f",
+  "managed_sha256": "31c427def0651959215500109b5a466de9a8f3dbe78b824097f19a06c090e306"
+}

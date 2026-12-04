@@ -1,0 +1,12 @@
+{
+  "release": "https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.1.0",
+  "tag": "v1.1.0",
+  "installer_commit": "38f296a3e45a84d5639bd8c4aa698261b5fb39a3",
+  "installer_url": "https://raw.githubusercontent.com/ehwwpk/AgentClipboard/38f296a3e45a84d5639bd8c4aa698261b5fb39a3/install.ps1",
+  "release_zip": "AgentClipboard-1.1.0-win-x64.zip",
+  "downloaded_bytes": 12454308,
+  "downloaded_sha256": "9a1dc210c421cfa7ee148e5455b771c78d784278126a7dc6d2e4c39c1f2e3a69",
+  "checksum_asset_verified": true,
+  "pinned_installer_matches_git": true,
+  "public_download": true
+}

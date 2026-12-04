@@ -6,6 +6,8 @@ The Windows ZIP shrank from 67,522,839 to 12,454,308 bytes (81.6%). It contains 
 
 GitHub built the application from its release source commit and ran the storage, native Windows clipboard, MCP contract and local adapter suites on a hosted Windows runner. The separate workstation release checks also exercised an ordinary user token, Office, Edge, Unity and Blender. [Hosted source checks](https://github.com/ehwwpk/AgentClipboard/actions/runs/47261953990)
 
+A fresh Windows PowerShell 5.1 client downloaded the public installer and ZIP, registered the local clients, and verified a native paste. An anonymous download independently matched the ZIP to its checksum and immutable installer. A separate GitHub Actions job downloads those same public assets for its Windows tests. [Public install](public-install.json) · [Download verification](public-release.json) · [Hosted public ZIP checks](https://github.com/ehwwpk/AgentClipboard/actions/runs/47262826561)
+
 ## Codex benchmark
 
 Codex CLI 0.173.0-alpha.4.1 drove real Windows text, Edge image and Explorer file destinations with `gpt-6.2-sol`. Each trial had a fresh fixture and one user prompt. Five paired trials per scenario alternated which route went first. Every intended paste was checked independently at the destination. This measured the full six-tool workflow in a 1.1.0 development build. The raw record identifies the exact managed assembly. [All 20 trials](model-trials.json) · [Reproduction script](../../tests/desktop/model_benchmark.py)
