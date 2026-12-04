@@ -23,6 +23,12 @@ With the revised instructions and the normal app catalog available, both routes 
 
 ## Windows release and upgrade
 
-The folder suite checks Windows consent, separate import and delivery grants, access from a second connected server, immediate revocation for new operations and directory replacement. It runs against disposable local folders on a hidden desktop. Clipboard-changing suites and model benchmarks use a separate window station.
+The public Windows ZIP is 12,478,365 bytes. Its SHA-256 is `57959d953ad328cf18ff57f45d96f1f30cb799370f0277d94e92d700f4dbf883`. The GitHub asset digest, checksum download and installer pin matched. The managed assembly in the archive matched the one used for both final benchmarks. [Release and checksum](https://github.com/ehwwpk/AgentClipboard/releases/tag/v2.1.0) · [Windows build and publication](https://github.com/ehwwpk/AgentClipboard/actions/runs/47300402786) · [Published archive verification](https://github.com/ehwwpk/AgentClipboard/actions/runs/47301516066)
+
+The workstation release runner extracted that download into a fresh directory and passed all 13 suites, covering storage, files, folder approval, native clipboard formats, fault handling, MCP, desktop paste, portability, client discovery and runtime inventory. [Tested artifact identity](release.json)
+
+The folder and version suite passed 23 checks, including Windows consent, separate import and delivery grants, access from a second connected server, immediate revocation for new operations and directory replacement. It used disposable local folders on a hidden desktop. Clipboard-changing suites and model benchmarks used a separate window station. [Folder checks](folders.json)
+
+Windows PowerShell 5.1 downloaded the immutable setup script and official ZIP into a disposable installation. Codex reported 2.1.0 and Claude Code discovered all seven tools. The installer also preserved the simulated Claude Desktop configuration and installed the Ollama adapter. [Public installer receipt](public-installer.json)
 
 The upgrade test kept a 2.0.0 MCP process running, installed 2.1.0 into the same disposable installation and connected a second process through the stable launcher. `version-check` identified the first connection as stale. The second connection reported 2.1.0 and retrieved the original slot ID and exact text. [Live upgrade receipt](live-upgrade.json)

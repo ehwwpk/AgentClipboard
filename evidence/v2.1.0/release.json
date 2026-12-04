@@ -1,0 +1,10 @@
+{
+  "zip": "AgentClipboard-2.1.0-win-x64.zip",
+  "zip_sha256": "57959d953ad328cf18ff57f45d96f1f30cb799370f0277d94e92d700f4dbf883",
+  "zip_bytes": 12478365,
+  "assembly_product_version": "2.1.0+3da0ce98b1d8e2baf1112de9d23ebe1cc8ff9bd8",
+  "executable_sha256": "980185449c89567eeb2a7e07e0abeebd70e7ffc1a58b188adda78717f2773791",
+  "managed_sha256": "a5070ef441f9f45d1e6b30267b57e34026f4ba75c5369569ea6aba665013cbfc",
+  "windows_build": "10.0.26200.0",
+  "release_suites": "passed"
+}

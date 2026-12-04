@@ -1,0 +1,47 @@
+{
+  "powershell": "5.1.26100.9711",
+  "live_release_download": true,
+  "immutable_script_download": true,
+  "desktop_codex_without_path": true,
+  "repeat_install": true,
+  "existing_config_preserved": true,
+  "invalid_zip_refused": true,
+  "version": "2.1.0",
+  "claude_code": "registered",
+  "desktop_json_preserved": true,
+  "inherited_workspace_and_data_directory": true,
+  "multiple_registered_codex_servers": true,
+  "claude": {
+    "version": "2.1.334 (Claude Code)",
+    "user_scope_registration": true,
+    "status": "connected",
+    "discovered_tools": [
+      "clip_deliver",
+      "clip_drop",
+      "clip_list",
+      "clip_read",
+      "clip_save",
+      "clip_stage",
+      "clip_status"
+    ],
+    "cloud_model_calls": 0
+  },
+  "adapter_sha256": "e0ed8b34dcad471e5042c4c88a707c329bfc7765b0a36fe4b10dfe6de1b09efb",
+  "public_installer_url": "https://raw.githubusercontent.com/ehwwpk/AgentClipboard/766709ded394dc2fb6d7609a5deda4dc8eeed780/install.ps1",
+  "user_path_checked_in_private_registry": true,
+  "codex_discovered_tools": [
+    "clip_deliver",
+    "clip_drop",
+    "clip_list",
+    "clip_read",
+    "clip_save",
+    "clip_stage",
+    "clip_status"
+  ],
+  "codex_auth_status": "unsupported",
+  "codex_live_version": "2.1.0",
+  "codex_verified_workspace": "interop",
+  "downloaded_install_native_text_paste": true,
+  "executable_sha256": "1c87416b1c1cd98641d2313234d146b09a66459ce43fc0995ff58ac9450c78a9",
+  "managed_sha256": "a5070ef441f9f45d1e6b30267b57e34026f4ba75c5369569ea6aba665013cbfc"
+}

@@ -1,0 +1,29 @@
+{
+  "status": "passed",
+  "passed": 23,
+  "cases": [
+    "release and live process versions are compared separately",
+    "missing observations and newer installations retain distinct states",
+    "ordinary requests cannot grant a folder",
+    "Windows approval continues the original file save",
+    "declined delivery creates nothing",
+    "declined folder does not prompt again in the same session",
+    "Windows approval resumes delivery",
+    "two live processes see scoped names without paths",
+    "another workspace cannot discover the grant",
+    "named import retains a reference",
+    "delivery permission cannot import",
+    "named subfolder receives identical bytes",
+    "an explicit full-path reference view resolves the valid grant",
+    "a named file reference delivers its original bytes",
+    "alias subpaths enforce the component guard",
+    "vault, ancestor and profile root refused before prompting",
+    "an alias cannot silently change directories",
+    "directory replacement requires fresh consent",
+    "user can revoke a grant",
+    "a previously connected client observes revocation",
+    "a revoked reference cannot deliver file bytes",
+    "a later grant can reuse the same name",
+    "regranting a name cannot revive an old file reference"
+  ]
+}
