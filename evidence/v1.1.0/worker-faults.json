@@ -1,0 +1,30 @@
+{
+  "status": "passed",
+  "passed": 24,
+  "cases": [
+    "private HWND available",
+    "native eager publication",
+    "independent UTF-16 recipient",
+    "published sequence available",
+    "post-stage sequence accepted",
+    "expired token cannot mutate the clipboard",
+    "future token cannot mutate the clipboard",
+    "foreign station token cannot mutate the clipboard",
+    "zero counter token cannot mutate the clipboard",
+    "partial publication at write 1",
+    "content withheld at write 1",
+    "partial publication at write 2",
+    "content withheld at write 2",
+    "partial publication at write 3",
+    "content withheld at write 3",
+    "partial publication at write 4",
+    "content withheld at write 4",
+    "partial publication at write 5",
+    "content withheld at write 5",
+    "second content format partial receipt",
+    "cancelled queued mutation never runs",
+    "aggregate native preflight preserves clipboard",
+    "bounded handle count over 75 stages",
+    "GDI and USER counts bounded over 24 HWND lifetimes"
+  ]
+}

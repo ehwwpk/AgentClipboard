@@ -1,0 +1,528 @@
+{
+  "client": "codex-cli 0.173.0-alpha.4.1",
+  "model": "gpt-6.2-sol",
+  "managed_sha256": "d426e4b64d1116bbfab89c94f2d35aa5bbf69b13c7ce5bfe1ab1ae3b481ff26d",
+  "measurement": "One user turn per trial. Token usage is the Codex turn receipt. GUI tools exercise real controls and check destination bytes. No screenshots go to the model.",
+  "trials": [
+    {
+      "pair": 1,
+      "scenario": "reuse",
+      "route": "ordinary",
+      "seconds": 11.8,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 47099,
+          "cached_input_tokens": 43648,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 187,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 18,
+      "failed_tool_calls": 0,
+      "source_visits": 9,
+      "source_revisits": 6,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 1,
+      "scenario": "reuse",
+      "route": "slots",
+      "seconds": 13.59,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 51868,
+          "cached_input_tokens": 44672,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 308,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 24,
+      "failed_tool_calls": 0,
+      "source_visits": 3,
+      "source_revisits": 0,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 1,
+      "scenario": "single",
+      "route": "slots",
+      "seconds": 33.8,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 99166,
+          "cached_input_tokens": 94720,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 222,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 4,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 1,
+      "scenario": "single",
+      "route": "ordinary",
+      "seconds": 10.28,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 62137,
+          "cached_input_tokens": 59136,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 121,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 2,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 2,
+      "scenario": "reuse",
+      "route": "slots",
+      "seconds": 20.05,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 51852,
+          "cached_input_tokens": 44672,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 294,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 24,
+      "failed_tool_calls": 0,
+      "source_visits": 3,
+      "source_revisits": 0,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 2,
+      "scenario": "reuse",
+      "route": "ordinary",
+      "seconds": 20.88,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 47096,
+          "cached_input_tokens": 43648,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 171,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 18,
+      "failed_tool_calls": 0,
+      "source_visits": 9,
+      "source_revisits": 6,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 2,
+      "scenario": "single",
+      "route": "ordinary",
+      "seconds": 9.08,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 46463,
+          "cached_input_tokens": 43648,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 119,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 2,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 2,
+      "scenario": "single",
+      "route": "slots",
+      "seconds": 13.56,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 99097,
+          "cached_input_tokens": 71552,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 246,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 4,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 3,
+      "scenario": "reuse",
+      "route": "ordinary",
+      "seconds": 12.62,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 47212,
+          "cached_input_tokens": 43648,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 191,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 18,
+      "failed_tool_calls": 0,
+      "source_visits": 9,
+      "source_revisits": 6,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 3,
+      "scenario": "reuse",
+      "route": "slots",
+      "seconds": 15.67,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 51865,
+          "cached_input_tokens": 44672,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 295,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 24,
+      "failed_tool_calls": 0,
+      "source_visits": 3,
+      "source_revisits": 0,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 3,
+      "scenario": "single",
+      "route": "slots",
+      "seconds": 34.03,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 99603,
+          "cached_input_tokens": 94976,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 194,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 4,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 3,
+      "scenario": "single",
+      "route": "ordinary",
+      "seconds": 12.83,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 113201,
+          "cached_input_tokens": 101248,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 152,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 2,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 4,
+      "scenario": "reuse",
+      "route": "slots",
+      "seconds": 22.84,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 100603,
+          "cached_input_tokens": 92160,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 444,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 24,
+      "failed_tool_calls": 0,
+      "source_visits": 3,
+      "source_revisits": 0,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 4,
+      "scenario": "reuse",
+      "route": "ordinary",
+      "seconds": 9.7,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 47079,
+          "cached_input_tokens": 43648,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 169,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 18,
+      "failed_tool_calls": 0,
+      "source_visits": 9,
+      "source_revisits": 6,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 4,
+      "scenario": "single",
+      "route": "ordinary",
+      "seconds": 9.78,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 62131,
+          "cached_input_tokens": 56576,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 132,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 2,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 4,
+      "scenario": "single",
+      "route": "slots",
+      "seconds": 16.84,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 99651,
+          "cached_input_tokens": 94976,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 211,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 4,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 5,
+      "scenario": "reuse",
+      "route": "ordinary",
+      "seconds": 10.94,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 47069,
+          "cached_input_tokens": 41088,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 170,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 18,
+      "failed_tool_calls": 0,
+      "source_visits": 9,
+      "source_revisits": 6,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 5,
+      "scenario": "reuse",
+      "route": "slots",
+      "seconds": 13.34,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 51845,
+          "cached_input_tokens": 41088,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 297,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 24,
+      "failed_tool_calls": 0,
+      "source_visits": 3,
+      "source_revisits": 0,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 5,
+      "scenario": "single",
+      "route": "slots",
+      "seconds": 85.33,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 99661,
+          "cached_input_tokens": 89088,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 206,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 4,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 5,
+      "scenario": "single",
+      "route": "ordinary",
+      "seconds": 9.81,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 62120,
+          "cached_input_tokens": 43648,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 125,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 2,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    }
+  ]
+}

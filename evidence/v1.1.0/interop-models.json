@@ -1,0 +1,26 @@
+{
+  "agentclip_sha256": "b78201e9750513738fac8b35cac939a6cb8f98e97b9c15ad0e17c83a16334399",
+  "managed_sha256": "31c427def0651959215500109b5a466de9a8f3dbe78b824097f19a06c090e306",
+  "transport": "Explorer copy / snapshot / Explorer paste",
+  "source_removed_before_stage": true,
+  "equal_file_sha256": {
+    "stone.mtl": "47536e111b80ab5b3913204b40bfe35413daad8907eec112e8396b919556a09a",
+    "stone.obj": "11643212fe7a0cd0895663405b449b26ccddfe28f339099f4e31ced50f8d1fac"
+  },
+  "blender": {
+    "version": "4.5.9 LTS",
+    "vertices": 4,
+    "triangles": 4,
+    "materials": [
+      "AgentStone"
+    ]
+  },
+  "unity": {
+    "version": "6000.3.8f1",
+    "uniquePositions": 4,
+    "triangles": 4,
+    "materials": [
+      "AgentStone"
+    ]
+  }
+}

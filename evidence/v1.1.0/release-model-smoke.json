@@ -1,0 +1,112 @@
+{
+  "client": "codex-cli 0.173.0-alpha.4.1",
+  "model": "gpt-6.2-sol",
+  "managed_sha256": "31c427def0651959215500109b5a466de9a8f3dbe78b824097f19a06c090e306",
+  "measurement": "One user turn per trial. Token usage is the Codex turn receipt. GUI tools exercise real controls and check destination bytes. No screenshots go to the model.",
+  "trials": [
+    {
+      "pair": 1,
+      "scenario": "reuse",
+      "route": "ordinary",
+      "seconds": 41.19,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 93845,
+          "cached_input_tokens": 90112,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 308,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 18,
+      "failed_tool_calls": 0,
+      "source_visits": 9,
+      "source_revisits": 6,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 1,
+      "scenario": "reuse",
+      "route": "slots",
+      "seconds": 18.19,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 66718,
+          "cached_input_tokens": 57856,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 320,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 24,
+      "failed_tool_calls": 0,
+      "source_visits": 3,
+      "source_revisits": 0,
+      "verified_pastes": 9,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 1,
+      "scenario": "single",
+      "route": "slots",
+      "seconds": 14.2,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 99674,
+          "cached_input_tokens": 84480,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 207,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 4,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    },
+    {
+      "pair": 1,
+      "scenario": "single",
+      "route": "ordinary",
+      "seconds": 21.55,
+      "exit_code": 0,
+      "timed_out": false,
+      "client_turns": 1,
+      "usage": [
+        {
+          "input_tokens": 62140,
+          "cached_input_tokens": 59136,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 128,
+          "reasoning_output_tokens": 0
+        }
+      ],
+      "tool_calls": 2,
+      "failed_tool_calls": 0,
+      "source_visits": 1,
+      "source_revisits": 0,
+      "verified_pastes": 1,
+      "incorrect_pastes": 0,
+      "success": true,
+      "errors": []
+    }
+  ]
+}

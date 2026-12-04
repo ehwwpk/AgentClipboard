@@ -1,0 +1,74 @@
+{
+  "app": "Microsoft Excel",
+  "version": "16.0",
+  "build": "20625.0",
+  "agentclip_sha256": "b78201e9750513738fac8b35cac939a6cb8f98e97b9c15ad0e17c83a16334399",
+  "managed_sha256": "31c427def0651959215500109b5a466de9a8f3dbe78b824097f19a06c090e306",
+  "separate_window_station": true,
+  "named_tsv": {
+    "dimensions": [
+      3,
+      3
+    ],
+    "verified_targets": [
+      "B4:D6",
+      "F4:H6"
+    ],
+    "outside_column_blank": true,
+    "calculated_sumproduct": 27
+  },
+  "source_formula": "=A12*B12",
+  "source_format": "0.00",
+  "source_bold": true,
+  "native_excel_copy_preserves_formula": true,
+  "native_range_capture": "protected_clip",
+  "privacy_markers": {
+    "ExcludeClipboardContentFromMonitorProcessing": "present",
+    "CanIncludeInClipboardHistory": "absent"
+  },
+  "blocking_marker": "ExcludeClipboardContentFromMonitorProcessing",
+  "blocking_marker_state": "present",
+  "source_kinds": null,
+  "native_range_paste": {},
+  "tsv_id_paste": {
+    "text_column": "00123",
+    "general_column": 456.0
+  },
+  "range_writes": {
+    "dimensions": [
+      20,
+      5
+    ],
+    "samples_ms": {
+      "cell_by_cell": [
+        315.22,
+        317.07,
+        347.7,
+        398.49,
+        329.7
+      ],
+      "bulk_range": [
+        1.63,
+        1.85,
+        2.38,
+        2.13,
+        1.64
+      ],
+      "named_paste": [
+        9.15,
+        10.45,
+        10.95,
+        10.71,
+        10.83
+      ]
+    },
+    "median_ms": {
+      "cell_by_cell": 329.7,
+      "bulk_range": 1.85,
+      "named_paste": 10.71
+    },
+    "named_initial_save_ms": 125.08,
+    "readback_each_trial": true,
+    "driver": "Excel COM and persistent local MCP, prepared numeric inputs"
+  }
+}

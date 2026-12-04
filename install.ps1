@@ -20,7 +20,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $version = '1.1.0'
-$expectedHash = '7a7ef722e313f374b2a010694fb88a6842c920c393ff49c13f80a7d577acc6b0'
+$expectedHash = '9a1dc210c421cfa7ee148e5455b771c78d784278126a7dc6d2e4c39c1f2e3a69'
 $zipName = "AgentClipboard-$version-win-x64.zip"
 $releaseUrl = "https://github.com/ehwwpk/AgentClipboard/releases/download/v$version/$zipName"
 $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }

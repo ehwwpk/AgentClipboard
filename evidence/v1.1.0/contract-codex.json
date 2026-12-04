@@ -1,0 +1,43 @@
+{
+  "tier": "codex-onboarding",
+  "passed": 7,
+  "failed": 0,
+  "checks": [
+    "isolated temporary Codex profile initially has no external MCP registrations",
+    "installed Codex CLI registers the portable stdio command",
+    "Codex list returns the registered executable",
+    "generated Windows-path TOML round-trips the exact command and arguments",
+    "actual Codex app-server discovers exactly six tools over stdio",
+    "Codex preserves input schema type for every tool",
+    "unregister removes only the isolated test registration"
+  ],
+  "client": "codex-cli 0.173.0-alpha.4.1",
+  "registered_command": "codex mcp add agentclipboard -- <extracted-agentclip.exe> serve --data-dir <temporary-vault>",
+  "discovery_method": "mcpServerStatus/list",
+  "model_requests": 0,
+  "disposable_client_profile": true,
+  "observed": {
+    "registered_name": "agentclipboard",
+    "tools": [
+      "clip_drop",
+      "clip_list",
+      "clip_read",
+      "clip_save",
+      "clip_stage",
+      "clip_status"
+    ],
+    "registration_enabled": true,
+    "transport": "stdio",
+    "returned_tool_keys": [
+      "clip_drop",
+      "clip_list",
+      "clip_read",
+      "clip_save",
+      "clip_stage",
+      "clip_status"
+    ]
+  },
+  "executable_sha256": "b78201e9750513738fac8b35cac939a6cb8f98e97b9c15ad0e17c83a16334399",
+  "managed_assembly_sha256": "31c427def0651959215500109b5a466de9a8f3dbe78b824097f19a06c090e306",
+  "executable_path_contains_spaces": true
+}

@@ -1,0 +1,21 @@
+{
+  "tier": "private storage fault injection",
+  "status": "passed",
+  "passed": 14,
+  "cases": [
+    "restart recovers interrupted migration",
+    "live SQLite WAL and database exclude pending sentinel",
+    "interrupted save preserves previous binding",
+    "interrupted new binding rolls back",
+    "interrupted retry receipt rolls back",
+    "cancellation just before commit rolls back slot and receipt",
+    "SQLite disk-full at insertion is accurately classified",
+    "disk-full rolls back partial clip",
+    "second workspace cannot claim live watcher",
+    "watcher owner and bounded counters cross process threads",
+    "independent private vault identifies the active watcher owner",
+    "transient database contention preserves watcher and live counters",
+    "cross-thread disposal permits a new watcher",
+    "watcher stops without process-lifetime handle leak"
+  ]
+}

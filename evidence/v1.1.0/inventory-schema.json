@@ -1,0 +1,27 @@
+{
+  "status": "passed",
+  "passed": 11,
+  "checks": [
+    "CycloneDX version",
+    "unique components and resolved dependency edges",
+    "licenses on all components",
+    "upstream notice texts match source hashes",
+    "every shipped runtime file is inventoried exactly once",
+    "all shipped runtime file SHA-256 hashes and sizes",
+    "Windows file-specific license exceptions",
+    "native Windows imaging and stable launcher",
+    "trimmed managed assemblies identify their upstream input",
+    "embedded SQLite version and source ID",
+    "official CycloneDX JSON Schema 1.5"
+  ],
+  "runtime_files": 78,
+  "components_excluding_application": 24,
+  "upstream_license_and_notice_files": 18,
+  "sqlite": {
+    "version": "3.54.0",
+    "sourceId": "2026-10-09 15:46:58 be8d059e9a49089ab2dce5ed26dd87aaf598fdc5fbe0b107c0dd758464bcd5e3",
+    "license": "LicenseRef-SQLite-Public-Domain"
+  },
+  "sbom_sha256": "0b280806d330d04354cf4e77d9c84d550a43430ddbb40074e2bd379a6e8fec15",
+  "agentclip_dll_sha256": "31c427def0651959215500109b5a466de9a8f3dbe78b824097f19a06c090e306"
+}
