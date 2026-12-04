@@ -106,12 +106,18 @@ internal static class LocalFiles
         if (roots.Count == 0) throw new ClipError("import_root_required",
             "Direct paths and snapshots require an import root.",
             @"Restart with --allow-root ""C:\Art Imports"" and choose a file inside it.");
-        var root = roots.Select(Normalize).Where(r => Beneath(path, r, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(r => r.Length).FirstOrDefault() ?? throw Denied();
+        string? root = null, relative = null;
+        foreach (var candidate in roots.Select(Normalize).OrderByDescending(r => r.Length))
+        {
+            relative = RelativeToAllowedRoot(path, candidate);
+            if (relative == null) continue;
+            root = candidate;
+            break;
+        }
+        if (root == null || relative == null) throw Denied();
         using var anchor = Walk(root, false);
         if (!IsDirectory(Info(anchor))) throw Denied();
         var rootGuidPath = FinalPath(anchor, 1);
-        var relative = path[root.Length..].TrimStart('\\');
         SafeFileHandle result = relative.Length == 0 ? Walk(root, stable) :
             Descend(anchor, relative.Split('\\'), stable);
         try
@@ -122,6 +128,47 @@ internal static class LocalFiles
             return result;
         }
         catch { result.Dispose(); throw; }
+    }
+
+    private static string? RelativeToAllowedRoot(string path, string root)
+    {
+        const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
+        if (Beneath(path, root, comparison)) return path[root.Length..].TrimStart('\\');
+        if (path[0] != root[0]) return null;
+        var requested = path[3..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        var declared = root[3..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (requested.Length < declared.Length) return null;
+        string prefix = root[..3];
+        for (int i = 0; i < declared.Length; i++)
+        {
+            prefix = Path.Combine(prefix, declared[i]);
+            if (requested[i].Equals(declared[i], comparison)) continue;
+            if (requested[i].Length > 12 && declared[i].Length > 12) return null;
+            // Query only the operator's configured directory. An untrusted spelling never
+            // selects the object being probed, and the suffix is still opened from the verified anchor.
+            try
+            {
+                using var directory = Walk(prefix, false);
+                if (!IsDirectory(Info(directory))) return null;
+                if (!requested[i].Equals(Path.GetFileName(DosPath(directory)), comparison) &&
+                    !MatchesShortName(directory, requested[i])) return null;
+            }
+            catch (ClipError) { return null; }
+        }
+        return string.Join('\\', requested, declared.Length, requested.Length - declared.Length);
+    }
+
+    private static unsafe bool MatchesShortName(SafeFileHandle directory, string requested)
+    {
+        // FileAlternateNameInformation returns a byte length and at most twelve UTF-16 characters.
+        const int capacity = 32, alternateNameInformation = 21;
+        byte* buffer = stackalloc byte[capacity];
+        if (NtQueryInformationFile(directory, out var io, buffer, capacity, alternateNameInformation) < 0 ||
+            io.Information < sizeof(uint)) return false;
+        uint bytes = *(uint*)buffer;
+        if (bytes > 24 || bytes % 2 != 0 || io.Information < sizeof(uint) + bytes) return false;
+        return new ReadOnlySpan<char>(buffer + sizeof(uint), (int)bytes / 2)
+            .Equals(requested.AsSpan(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static SafeFileHandle Walk(string path, bool stable)
@@ -350,6 +397,9 @@ internal static class LocalFiles
     [StructLayout(LayoutKind.Sequential)] private struct IoStatus { public IntPtr Status; public nuint Information; }
     [StructLayout(LayoutKind.Sequential)] private struct FileDisposition { public byte DeleteFile; }
 
+    [DllImport("ntdll.dll")]
+    private static extern unsafe int NtQueryInformationFile(SafeFileHandle handle, out IoStatus status,
+        void* information, uint length, int informationClass);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern uint QueryDosDeviceW(string name, [Out] char[] result, uint capacity);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]

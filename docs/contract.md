@@ -56,6 +56,8 @@ Use integer byte counts in the config. Per-clip and imaging settings can lower t
 
 Snapshot materializations live in private lease directories with one subdirectory per item. Files are plaintext while leased. Restaging verifies prior bytes or prepares a fresh copy. Cleanup runs during snapshot staging. Reclamation requires both expiry and evidence from the originating station that its clipboard released the files. Unknown or inaccessible stations defer cleanup. Permanently retired stations can leave copies for intentional manual cleanup once every consumer has finished.
 
+Windows may supply an 8.3 DOS spelling for part of a local path. File imports recognize the filesystem-reported alternate names of trusted directory components and verify the resulting file handle against the allowed root.
+
 The foreground watcher uses Windows clipboard-format notifications. History-exclusion markers block persistence before accessing source payloads. A separate cloud prohibition is retained. Staging writes history/cloud opt-outs before any content. Use a saved ID to alias a staged item.
 
 The SQLite vault enables write-ahead logging for both new and existing vaults. Connections use `synchronous=NORMAL`. Readers can continue paging while another process saves. SQLite serializes writers. A power loss can discard a recent committed transaction under this durability setting.

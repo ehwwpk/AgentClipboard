@@ -16,6 +16,7 @@ import tempfile
 import time
 
 import win32clipboard
+import win32api
 import win32gui
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -127,6 +128,15 @@ class Checks:
             path.parent.mkdir()
             path.write_bytes(value)
         arguments = {"files": [str(first), str(second)]}
+        short_file = win32api.GetShortPathName(str(first))
+        alias_clip = self.call("clip_save", {"files": [short_file], "file_mode": "snapshot"})
+        self.check("snapshot accepts the filesystem's DOS spelling under a trusted long root",
+                   alias_clip["file_count"] == 1 and alias_clip["snapshot_bytes"] == len(original[0]))
+        outside = self.work / "another export folder" / first.name
+        outside.parent.mkdir()
+        outside.write_bytes(b"outside fixture")
+        self.call("clip_save", {"files": [win32api.GetShortPathName(str(outside))], "file_mode": "snapshot"}, "path_denied")
+        self.check("DOS spelling of an unconfigured sibling stays outside the import root", True)
         self.call("clip_save", arguments, "import_root_required", allow=False)
         self.check("direct files need an allow root", True)
 
