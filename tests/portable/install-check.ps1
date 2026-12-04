@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 if (!$env:AGENTCLIP_TEST_STATION -or !$Root -or $env:CODEX_HOME -ne (Join-Path $Root 'codex')) {
     throw 'Run through tests/portable/install.py on its private station and disposable Codex profile.'
 }
-$parameters = @{InstallRoot=(Join-Path $Root 'Install with spaces');Workspace='interop'}
+$parameters = @{InstallRoot=(Join-Path $Root 'Install with spaces');Workspace='interop';DataDirectory=(Join-Path $Root 'private vault')}
 if ($PathProbe) {
     # Redirect HKCU in this process before invoking the actual user PATH installation path.
     Add-Type -Namespace Fixture -Name TestRegistry -MemberDefinition @'
@@ -32,6 +32,11 @@ public static extern int RegOverridePredefKey(System.IntPtr key, System.IntPtr r
             if ($raw -ne ((Split-Path $result.Executable) + ';%USERPROFILE%\Existing') -or
                 $virtual.GetValueKind('Path') -ne [Microsoft.Win32.RegistryValueKind]::ExpandString) { throw 'User PATH changed unexpectedly.' }
         } finally { $virtual.Dispose() }
+        $adapter = & $Installer @parameters -Archive $Archive -Clients Ollama
+        if ($adapter.Ollama -ne 'adapter-installed' -or
+            (Get-Command agentclip-ollama -CommandType ExternalScript).Source -ne (Join-Path (Split-Path $adapter.McpConfig) 'agentclip-ollama.ps1')) {
+            throw 'The short Ollama command was not found on the installed PATH.'
+        }
     } finally {
         if ([Fixture.TestRegistry]::RegOverridePredefKey($hkcu, [IntPtr]::Zero) -ne 0) { throw 'Registry restore failed.' }
         $fixture.Dispose()
@@ -46,11 +51,22 @@ if ($PublicScript) {
     $setup = [scriptblock]::Create((Invoke-RestMethod -Uri $PublicScript))
     $install = & $setup @parameters -NoPath
 } else {
-    $install = & $Installer @parameters -NoPath
+    $install = & $Installer @parameters -Archive $Archive -NoPath
 }
 if ($install.Version -ne '1.0.0' -or $install.Codex -ne 'enabled') { throw 'Public archive or desktop Codex registration failed.' }
+if ($install.ClaudeDesktop -ne 'configured' -or $install.Ollama -ne 'adapter-installed') { throw 'Desktop or Ollama client setup failed.' }
+if ($env:AGENTCLIP_QA_CLAUDE -and $install.ClaudeCode -ne 'registered') { throw 'Claude Code registration failed.' }
+$desktopPath = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
+$beforeDesktop = [IO.File]::ReadAllText($desktopPath)
+$desktop = ConvertFrom-Json -InputObject $beforeDesktop
+if ($desktop.mcpServers.agentclipboard.command -ne $install.Executable -or $desktop.mcpServers.keep.command -ne 'keep.exe' -or
+    !$beforeDesktop.Contains('12345678901234567890.123456789')) { throw 'Desktop data or numerical precision changed.' }
 $retry = & $Installer @parameters -Archive $Archive -NoPath
 if ($retry.Executable -ne $install.Executable -or $retry.Codex -ne 'enabled') { throw 'Repeated install was not idempotent.' }
+$inherited = & $Installer -InstallRoot $parameters.InstallRoot -Archive $Archive -NoPath
+if ($inherited.Workspace -ne 'interop' -or $inherited.Codex -ne 'enabled' -or $inherited.Ollama -ne 'adapter-installed') {
+    throw 'Default setup did not inherit the existing workspace and data directory.'
+}
 $codexCli = Join-Path (Get-AppxPackage OpenAI.Codex).InstallLocation 'app\resources\codex.exe'
 $previous = & $codexCli mcp get agentclipboard --json | Out-String
 $parameters.Workspace = 'other'
@@ -58,13 +74,16 @@ $conflict = & $Installer @parameters -Archive $Archive -NoPath -WarningAction Si
 if ($conflict.Codex -ne 'existing-configuration' -or $previous -cne (& $codexCli mcp get agentclipboard --json | Out-String)) {
     throw 'Existing user configuration changed.'
 }
+if ($conflict.ClaudeDesktop -ne 'existing-configuration' -or $beforeDesktop -cne [IO.File]::ReadAllText($desktopPath)) { throw 'Desktop conflict changed configuration.' }
+if ($conflict.Ollama -ne 'existing-configuration') { throw 'Ollama descriptor conflict was hidden.' }
+if ($env:AGENTCLIP_QA_CLAUDE -and $conflict.ClaudeCode -ne 'existing-configuration') { throw 'Claude Code conflict was lost.' }
 $bad = Join-Path $Root 'invalid.zip'
 [IO.File]::WriteAllText($bad, 'invalid fixture')
 try { & $Installer @parameters -Archive $bad -NoPath; throw 'Bad ZIP was accepted.' }
 catch { if ($_.Exception.Message -notmatch '^SHA-256 mismatch') { throw } }
 $checks = [ordered]@{
     powershell=$PSVersionTable.PSVersion.ToString()
-    live_release_download=$true
+    live_release_download=[bool]$PublicScript
     immutable_script_download=[bool]$PublicScript
     desktop_codex_without_path=$true
     repeat_install=$true
@@ -72,5 +91,9 @@ $checks = [ordered]@{
     invalid_zip_refused=$true
     exe=$install.Executable
     codex=$codexCli
+    claude_code=$install.ClaudeCode
+    desktop_json_preserved=$true
+    inherited_workspace_and_data_directory=$true
+    descriptor=$install.McpConfig
 }
 $checks | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $Root 'result.json')

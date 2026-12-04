@@ -18,4 +18,9 @@ jobs:
         run: |
           dotnet restore tests/storage/StorageChecks.csproj --locked-mode
           dotnet run --project tests/storage/StorageChecks.csproj --no-restore -c Release
+      - name: Check the Ollama adapter against the released MCP contract
+        shell: pwsh
+        run: |
+          $program = Get-ChildItem artifacts/build-*/AgentClipboard/agentclip.exe | Select-Object -First 1
+          python tests/contract/ollama_loop.py $program.FullName
 
