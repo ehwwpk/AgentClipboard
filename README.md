@@ -16,12 +16,12 @@ Return version, contract_version, workspace and clipboard_available from the liv
 
 <!-- release-installer:start -->
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/1436cc942321139b2f7ce7933a34e623c1c1c33c/install.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/d43bc20f157867c1208d669beac6d26d71ed6ab5/install.ps1')))
 ```
 
 Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same seven tools, slot names and workspace.
 
-The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. Choose `-Workspace shared` to create another group. To upgrade a managed installation, run the new release’s command and reconnect. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/1436cc942321139b2f7ce7933a34e623c1c1c33c/install.ps1) · [Windows ZIP and SHA-256](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.2.0)
+The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. Choose `-Workspace shared` to create another group. To upgrade a managed installation, run the new release’s command and reconnect. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/d43bc20f157867c1208d669beac6d26d71ed6ab5/install.ps1) · [Windows ZIP and SHA-256](https://github.com/ehwwpk/AgentClipboard/releases/tag/v2.0.0)
 <!-- release-installer:end -->
 
 **Excel.** Agents can stage tab-separated values and paste rectangular ranges. Excel 16.0 build 20625 explicitly marked its native formula-range copy private. AgentClipboard honors that marker. Use the workbook API to move formulas, styles or a protected source range. [Excel verification](evidence/v1.1.0/interop-excel.json)
