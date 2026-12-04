@@ -2,17 +2,25 @@
 
 Each successful MCP call returns a JSON object in `structuredContent` and the same compact JSON in a text block. An explicit thumbnail adds one PNG image block. Domain failures set `isError` and carry `ok:false`, `code`, `message`, `retryable` and `next`. Rejected paths and clip payloads stay out of errors.
 
+Known optional fields accept JSON null as omission, including on a replay. Required fields must be supplied. An `invalid_argument` receipt identifies the `field` and its rule. The root object is identified by `$`. The tool schemas describe ranges, source choices and field dependencies.
+
 ## Names, storage and reads
 
 Names accept 1–64 ASCII letters, digits, periods, underscores and hyphens, beginning with a letter or digit. They normalize to lowercase. The prefix `clip_` identifies reserved UUID-based clip IDs. A workspace groups clips inside the local vault. Clients using the same Windows account, data directory and workspace can read each other’s slots. The default workspace is `default`. Select a different group with an option such as `--workspace shared`.
 
 `clip_save` accepts the live clipboard or one explicit source, `text`, `image_path`, `files` or `from_id`. Clipboard-only options are `after_sequence`, `wait_ms`, `expect_kind` and `require_all_supported`. A wait requires an observation. It defaults to 750 ms and accepts 0–5000 ms. `file_mode` applies to file selections. `if_current` requires a slot. Direct saves preserve the active clipboard. A slot conflict includes the competing ID when one exists. A successful ordinary replacement creates a fresh ID. `from_id` preserves the existing ID.
 
+Use `replace:true` with a slot for an intentional one-call upsert. For a conditional update use `if_current` with the last observed clip ID. Setting both guards on the same save is invalid. The service checks an existing binding before collecting clipboard or file content, then checks again in the write transaction. A changed binding returns `previous_id` on success. In `serve --profile lite`, saving the live clipboard to a named slot always upserts. The other available lite tools stage a reference and paginate named metadata.
+
 `clip_list` defaults to 20 named entries. Use `prefix`, `kind`, `scope` (`named`, `history`, `all`), `limit` (1–100), `query` and `cursor`. Results order clips by creation, newest first. Prefix and kind constrain candidates before search. Nonempty queries use literal, case-insensitive matching of labels, captured plain text and file basenames. Image data and file contents stay encrypted during search. An empty page can still have a `next_cursor`. Continue with the same filters while a cursor is present. A search pass considers at most 128 candidates and stops near 8 MiB of inspected plain data, plus at most the last candidate.
 
 `clip_read` defaults to metadata. For `view:"text"`, `offset` and `limit` count Unicode scalars. The default limit is 4096. The excerpt also fits 16 KiB of UTF-8. Follow `next_offset` when `truncated` is true. For `view:"files"`, `full_paths:true` applies to reference clips. A thumbnail may be smaller than 256 pixels to fit its encoded size limit.
 
+For a nonempty search, `scanned` counts clips inspected on this page. `candidates` counts all remaining clips matching the metadata filters at the start of this page. `search_complete:false` means additional candidates are available using `next_cursor`, even if this page has zero matches. These counts share the page’s SQLite read transaction.
+
 `clip_drop` on a slot removes that binding. Other aliases continue to resolve. An ID with active slots returns `slot_in_use` with its names. Drop an unbound ID to reclaim its encrypted payload. The receipt reports outstanding managed file leases. The operation preserves the live clipboard and external files.
+
+With `purge:true` a slot drop also deletes its current clip when the last binding is removed, in the same transaction. Earlier versions retain their independent IDs and history lifetime. Existing file leases keep staged copies available to paste consumers.
 
 ## Formats and destination fidelity
 
@@ -41,6 +49,7 @@ Set launch flags directly or place a version 1 `config.json` in the private vaul
 | `max_materialization_bytes` | 512 MiB | Global reservation for materialized copies |
 | `history_days`, `max_history_entries` | 7, 200 | Unnamed retention per workspace |
 | `thumbnail_side`, `max_thumbnail_bytes` | 256 px, 128 KiB | Explicit preview |
+| `record_source_app` | false | Store available clipboard-owner process name and window class with the encrypted payload. Capture, metadata and stage receipts can include an advisory `source`. |
 | Direct text, read page, MCP input line | 1 MiB UTF-8, 16 KiB UTF-8, 8 MiB | Fixed tool and transport ceilings |
 
 Use integer byte counts in the config. Per-clip and imaging settings can lower the release ceilings. Vault and materialization budgets can be increased up to 8 GiB each. Alias, retry-receipt and clip-count ceilings also bound metadata growth. Workspace mutations reclaim expired records, then evict that workspace's oldest eligible history when necessary. Named and other-workspace content can fill the vault.
@@ -48,6 +57,8 @@ Use integer byte counts in the config. Per-clip and imaging settings can lower t
 Snapshot materializations live in private lease directories with one subdirectory per item. Files are plaintext while leased. Restaging verifies prior bytes or prepares a fresh copy. Cleanup runs during snapshot staging. Reclamation requires both expiry and evidence from the originating station that its clipboard released the files. Unknown or inaccessible stations defer cleanup. Permanently retired stations can leave copies for intentional manual cleanup once every consumer has finished.
 
 The foreground watcher uses Windows clipboard-format notifications. History-exclusion markers block persistence before accessing source payloads. A separate cloud prohibition is retained. Staging writes history/cloud opt-outs before any content. Use a saved ID to alias a staged item.
+
+The SQLite vault enables write-ahead logging for both new and existing vaults. Connections use `synchronous=NORMAL`. Readers can continue paging while another process saves. SQLite serializes writers. A power loss can discard a recent committed transaction under this durability setting.
 
 ## Recovery
 

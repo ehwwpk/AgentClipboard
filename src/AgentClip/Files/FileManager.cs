@@ -35,7 +35,7 @@ internal sealed class FileManager(Policy policy, Vault vault, NativeClipboard na
 
     public List<ClipFile> PrepareFiles(IEnumerable<string> paths, string mode, bool direct, CancellationToken ct)
     {
-        if (mode is not ("reference" or "snapshot")) throw ClipError.Argument("Choose reference or snapshot for file_mode.");
+        if (mode is not ("reference" or "snapshot")) throw ClipError.Argument("file_mode must be reference or snapshot.", "file_mode");
         var snapshot = mode == "snapshot";
         var roots = snapshot || direct ? policy.AllowRoots : null;
         var result = new List<ClipFile>();
@@ -60,7 +60,7 @@ internal sealed class FileManager(Policy policy, Vault vault, NativeClipboard na
             else item.Path = publicPath;
             result.Add(item);
         }
-        if (result.Count == 0) throw ClipError.Argument("Select at least one file.");
+        if (result.Count == 0) throw ClipError.Argument("files requires at least one path.", "files");
         return result;
     }
 

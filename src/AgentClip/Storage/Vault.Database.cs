@@ -33,6 +33,9 @@ internal sealed partial class Vault
             var version = Convert.ToInt32(probe.ExecuteScalar());
             if (version != Version)
                 Migrate(c);
+            using var journal = Statement(c, null, "PRAGMA journal_mode=WAL");
+            if (!string.Equals(journal.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase))
+                throw new ClipError("vault_unavailable", "The vault could not enable write-ahead logging.", "Use a private directory on a local disk.");
             using var key = Statement(c, null, "SELECT value FROM settings WHERE name='auth_key'");
             if (key.ExecuteScalar() is not byte[] wrapped)
                 throw new ClipError("key_unavailable", "The vault authentication key is missing.", "Restore the complete vault from a trusted backup.");
@@ -45,7 +48,12 @@ internal sealed partial class Vault
 
     internal SqliteConnection Open() => Guard(() => {
         var c = new SqliteConnection(connectionString);
-        try { c.Open(); return c; }
+        try
+        {
+            c.Open();
+            Exec(c, null, "PRAGMA synchronous=NORMAL");
+            return c;
+        }
         catch { c.Dispose(); throw; }
     });
 

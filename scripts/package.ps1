@@ -22,8 +22,15 @@ try {
     Invoke-Sdk @('restore',$project,'--locked-mode','--runtime','win-x64')
     Invoke-Sdk @('publish',$project,'-c','Release','-r','win-x64','--self-contained','true','--no-restore',
         '-p:ContinuousIntegrationBuild=true','-p:DebugType=None','-p:DebugSymbols=false','-warnaserror','-o',$releaseDir)
-    Copy-Item -LiteralPath (Join-Path $repo 'README.md'),(Join-Path $repo 'LICENSE') -Destination $releaseDir
-    Copy-Item -LiteralPath (Join-Path $repo 'docs'),(Join-Path $repo 'examples') -Destination $releaseDir -Recurse
+    foreach ($name in 'README.md','CHANGELOG.md','CONTRIBUTING.md','LICENSE') {
+        Copy-Item -LiteralPath (Join-Path $repo $name) -Destination $releaseDir
+    }
+    # Source and verification receipts live on GitHub. Keep the portable README's links usable after extraction.
+    $readme = Join-Path $releaseDir 'README.md'
+    $webRoot = "https://github.com/ehwwpk/AgentClipboard/blob/v$version/"
+    $portableReadme = [regex]::Replace([IO.File]::ReadAllText($readme), '\]\((?=(?:evidence/|tests/|install\.ps1\)))', "]($webRoot")
+    [IO.File]::WriteAllText($readme,$portableReadme,[Text.UTF8Encoding]::new($false))
+    Copy-Item -LiteralPath (Join-Path $repo 'docs'),(Join-Path $repo 'examples'),(Join-Path $repo 'clients') -Destination $releaseDir -Recurse
     & (Join-Path $PSScriptRoot 'inventory.ps1') -PublishDir $releaseDir -ProjectDir $project
     $versionText = & (Join-Path $releaseDir 'agentclip.exe') --version
     if ($LASTEXITCODE -ne 0 -or $versionText -ne $version) { throw 'Published executable version check failed' }

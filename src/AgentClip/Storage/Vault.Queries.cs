@@ -22,7 +22,7 @@ internal sealed partial class Vault
     private static Row ReadRow(SqliteDataReader r) => new(
         r.GetInt64(0),r.GetString(1),r.GetInt64(2),r.GetInt32(3),r.GetInt64(4),r.GetInt64(5),
         r.IsDBNull(6)?null:r.GetInt32(6),r.IsDBNull(7)?null:r.GetInt32(7),r.GetInt32(8),
-        r.IsDBNull(9)?null:r.GetString(9),JsonSerializer.Deserialize<string[]>(r.GetString(10)) ?? throw InvalidData(),
+        r.IsDBNull(9)?null:r.GetString(9),JsonSerializer.Deserialize(r.GetString(10),ClipJson.Default.StringArray) ?? throw InvalidData(),
         r.GetBoolean(11),r.GetBoolean(12));
 
     private static bool IdPrefix(string s) => s.StartsWith("clip_",StringComparison.OrdinalIgnoreCase);
@@ -53,8 +53,8 @@ internal sealed partial class Vault
     {
         string[] kinds = Kinds(row.Mask);
         var meta = new JsonObject {
-            ["id"]=row.Id, ["kind"]=kinds[0], ["kinds"]=JsonSerializer.SerializeToNode(kinds),
-            ["formats"]=JsonSerializer.SerializeToNode(row.Formats), ["native_bytes"]=row.NativeBytes,
+            ["id"]=row.Id, ["kind"]=kinds[0], ["kinds"]=JsonSerializer.SerializeToNode(kinds,ClipJson.Default.StringArray),
+            ["formats"]=JsonSerializer.SerializeToNode(row.Formats,ClipJson.Default.StringArray), ["native_bytes"]=row.NativeBytes,
             ["partial"]=row.Partial
         };
         if (row.Width != null) { meta["width"]=row.Width.Value; meta["height"]=row.Height; }
@@ -71,7 +71,7 @@ internal sealed partial class Vault
     private static JsonObject ListMeta(Row row, string[] aliases)
     {
         var meta = BaseMeta(row);
-        meta["slots"]=JsonSerializer.SerializeToNode(aliases);
+        meta["slots"]=JsonSerializer.SerializeToNode(aliases,ClipJson.Default.StringArray);
         meta["created"]=Iso(row.Created);
         return meta;
     }
@@ -81,6 +81,8 @@ internal sealed partial class Vault
         using var tx=c.BeginTransaction(deferred:true);
         var row=Find(c,tx,reference);
         var meta=ListMeta(row,Names(c,tx,row.Key));
+        if (policy.RecordSourceApp && Details(c,tx,row.Key)?["source"] is JsonObject source)
+            meta["source"] = source.DeepClone();
         meta["ok"]=true;
         tx.Commit();
         return meta;
@@ -103,11 +105,13 @@ internal sealed partial class Vault
     }
 
     internal JsonObject List(string? prefix,string? kind,string scope,string? query,int limit,string? cursor) => Guard(() => {
-        if (scope is not ("named" or "history" or "all") || (kind != null && Mask(kind)==0) ||
-            limit is < 1 or > 100 || (prefix?.Length ?? 0)>64 || (query?.Length ?? 0)>256)
-            throw new ClipError("invalid_argument","The listing filter or page size is outside its limits.","Use a documented scope, kind and page size; limit the query to 256 characters.");
+        if (scope is not ("named" or "history" or "all")) throw ClipError.Argument("scope accepts named, history or all.","scope");
+        if (kind != null && Mask(kind)==0) throw ClipError.Argument("kind accepts text, html, image or files.","kind");
+        if (limit is < 1 or > 100) throw ClipError.Argument("limit must be between 1 and 100.","limit");
+        if (prefix?.Length > 64) throw ClipError.Argument("prefix accepts at most 64 characters.","prefix");
+        if (query?.Length > 256) throw ClipError.Argument("query accepts at most 256 characters.","query");
         prefix = prefix?.ToLowerInvariant();
-        string filters=JsonSerializer.Serialize(new { prefix,kind,scope,query });
+        string filters=new JsonObject { ["prefix"]=prefix, ["kind"]=kind, ["scope"]=scope, ["query"]=query }.ToJsonString();
         long before = CursorKey(cursor,filters);
         var conditions=new List<string> { "c.workspace=$w","c.k<$before","(c.unbound_since IS NULL OR c.unbound_since>$cut)" };
         if (scope=="named") conditions.Add("c.unbound_since IS NULL");
@@ -119,9 +123,11 @@ internal sealed partial class Vault
         int scan = search ? Math.Min(128,Math.Max(24,limit*2)) : limit;
         using var c=Open();
         using var tx=c.BeginTransaction(deferred:true);
-        using var find=Statement(c,tx,$"SELECT {Columns} FROM clips c WHERE {string.Join(" AND ",conditions)} ORDER BY c.k DESC LIMIT $count",
-            ("$w",policy.Workspace),("$before",before),("$cut",Cutoff(Now)),("$count",scan+1),
-            ("$kind",Mask(kind)),("$prefix",prefix),("$upper",prefix+"\u007f"));
+        string where = string.Join(" AND ",conditions);
+        (string Name, object? Value)[] parameters = [("$w",policy.Workspace),("$before",before),("$cut",Cutoff(Now)),
+            ("$kind",Mask(kind)),("$prefix",prefix),("$upper",prefix+"\u007f")];
+        using var find=Statement(c,tx,$"SELECT {Columns} FROM clips c WHERE {where} ORDER BY c.k DESC LIMIT $count",
+            [.. parameters, ("$count",scan+1)]);
         List<Row> candidates=[];
         using (var reader=find.ExecuteReader())
             while (reader.Read()) candidates.Add(ReadRow(reader));
@@ -145,9 +151,15 @@ internal sealed partial class Vault
                 inspected+=bytes.Length;
                 hit=Utf8.GetString(bytes).Contains(query!,StringComparison.OrdinalIgnoreCase);
             }
-            if (hit) matches.Add(ListMeta(row,aliases));
+            if (hit) matches.Add((JsonNode)ListMeta(row,aliases));
         }
         var result=new JsonObject { ["ok"]=true,["items"]=matches };
+        if (search)
+        {
+            result["scanned"] = consumed;
+            result["candidates"] = Number(c,tx,$"SELECT count(*) FROM clips c WHERE {where}",parameters);
+            result["search_complete"] = consumed == candidates.Count;
+        }
         if (consumed<candidates.Count) result["next_cursor"]=Cursor(candidates[consumed-1].Key,filters);
         tx.Commit();
         return result;

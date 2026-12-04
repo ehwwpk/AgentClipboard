@@ -1,8 +1,6 @@
 """Offline test of the real PowerShell/MCP adapter. Only the Ollama inference endpoint is scripted."""
 import argparse
-import hashlib
 import json
-import re
 import shutil
 import subprocess
 import tempfile
@@ -67,9 +65,9 @@ class InferenceFixture(BaseHTTPRequestHandler):
 
 def verify(exe):
     source = (ROOT / "clients" / "ollama.ps1").read_bytes()
-    setup = (ROOT / "install.ps1").read_text(encoding="utf-8")
-    assert re.search(r"raw\.githubusercontent\.com/ehwwpk/AgentClipboard/[0-9a-f]{40}/clients/ollama\.ps1'", setup)
-    assert hashlib.sha256(source).hexdigest() in setup, "Refresh the adapter source revision and SHA-256."
+    bundled = exe.resolve().parent / "clients" / "ollama.ps1"
+    if bundled.exists():
+        assert source == bundled.read_bytes(), "The adapter bundled in the release must match the tested source."
     with tempfile.TemporaryDirectory(prefix="AgentClipboard adapter ") as work:
         directory = Path(work)
         script = directory / "ollama.ps1"

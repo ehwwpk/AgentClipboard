@@ -89,7 +89,8 @@ def run(exe, blender, unity, unity_version):
         assets.mkdir(parents=True)
         subprocess.run([sys.executable, TESTS / "station.py", "--", sys.executable,
                         Path(__file__).resolve(), exe, "--transfer", root], check=True, timeout=90)
-        result = {"agentclip_sha256": digest(exe), "transport": "Explorer copy / snapshot / Explorer paste",
+        result = {"agentclip_sha256": digest(exe), "managed_sha256": digest(exe.with_suffix(".dll")),
+                  "transport": "Explorer copy / snapshot / Explorer paste",
                   "source_removed_before_stage": True,
                   "equal_file_sha256": json.loads((root / "transfer.json").read_text())}
         if blender:

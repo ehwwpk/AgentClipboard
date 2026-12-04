@@ -15,7 +15,7 @@ import win32process
 import win32com.client
 
 from fixture import Clipboard, Process, TESTS, digest, private_desktop, report
-from witness import Witness, text
+from witness import Witness, available, reg, text
 
 sys.path.insert(0, str(TESTS / "desktop"))
 from verify import Client
@@ -161,6 +161,27 @@ def check(exe, excel):
             sheet.Range("A12:C12").Copy()
             receipt = clips.call("clip_save", slot="native_range", after_sequence=initial,
                                  allowed_errors=("protected_clip",))
+            # Inspect only the documented privacy markers on our synthetic range, independently of the server.
+            marker_values = {}
+            probe = Witness()
+            try:
+                for marker in ("ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory"):
+                    if not available(reg(marker)):
+                        marker_values[marker] = "absent"
+                    elif marker.startswith("Exclude"):
+                        marker_values[marker] = "present"
+                    else:
+                        try:
+                            data = probe.read(marker)
+                            marker_values[marker] = int.from_bytes(data[:4], "little") if len(data) >= 4 else "malformed"
+                        except OSError:
+                            marker_values[marker] = "unavailable"
+            finally:
+                probe.close()
+            if receipt.get("code") == "protected_clip":
+                state = marker_values[receipt["marker"]]
+                assert state == {"present":"present", "disabled":0, "unavailable":"unavailable", "malformed":"malformed"}.get(receipt["marker_state"]) or (
+                    receipt["marker_state"] == "malformed" and isinstance(state, int) and state not in (0, 1)), (receipt, marker_values)
             app.CutCopyMode = False
             observed = {}
             targets = [("text", "A16", "C16"), ("auto", "A20", "C20")]
@@ -181,12 +202,15 @@ def check(exe, excel):
             assert ids == ["00123", 456], ids
             benchmark = compare_writes(sheet, clips, directory)
             return {"app": "Microsoft Excel", "version": app.Version, "build": str(app.Build),
-                    "agentclip_sha256": digest(clips.exe), "separate_window_station": True,
+                    "agentclip_sha256": digest(clips.exe), "managed_sha256": digest(clips.exe.with_suffix(".dll")),
+                    "separate_window_station": True,
                     "named_tsv": {"dimensions": [3, 3], "verified_targets": ["B4:D6", "F4:H6"],
                                   "outside_column_blank": True, "calculated_sumproduct": 27},
                     "source_formula": "=A12*B12", "source_format": "0.00", "source_bold": True,
                     "native_excel_copy_preserves_formula": True,
                     "native_range_capture": receipt.get("code", "ok"),
+                    "privacy_markers": marker_values, "blocking_marker": receipt.get("marker"),
+                    "blocking_marker_state": receipt.get("marker_state"),
                     "source_kinds": receipt.get("kinds"), "native_range_paste": observed,
                     "tsv_id_paste": {"text_column": ids[0], "general_column": ids[1]},
                     "range_writes": benchmark}

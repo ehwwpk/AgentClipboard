@@ -1,5 +1,7 @@
 # AgentClipboard for Windows
 
+Give a Windows desktop agent named clipboard slots. Copy text, images or files once and paste them by name after another app changes the clipboard or the source closes.
+
 <a name="give-this-to-your-agent"></a>
 
 ## Agent setup
@@ -13,12 +15,18 @@ Call mcp__agentclipboard__clip_status (clip_status) exactly once, with empty arg
 ## Quick install
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/v1.1.0/install.ps1')))
 ```
 
 Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same six tools, slot names and workspace.
 
-The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. A workspace is a label for a group of clips. To create a separate group, choose a name such as `-Workspace shared`. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1) · [Download the ZIP and checksum](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.0.0)
+The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. Choose `-Workspace shared` to create another group. To upgrade a managed installation, run the new release’s command and reconnect. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/v1.1.0/install.ps1) · [Windows ZIP and SHA-256](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.1.0)
+
+**Excel.** Agents can stage tab-separated values and paste rectangular ranges. Excel 16.0 build 20625 explicitly marked its native formula-range copy private. AgentClipboard honors that marker. Use the workbook API to move formulas, styles or a protected source range. [Excel verification](evidence/v1.1.0/interop-excel.json)
+
+![A named caption survives a second copy and lands in two fields in Edge](docs/slot-demo.gif)
+
+In five paired Codex trials, nine verified pastes of text, images and files took **three source visits with slots, nine with ordinary copy/paste**. Median times were 15.67 s and 11.80 s respectively. The benchmark driver could reach each source in a single call. Use slots when a source is transient, costly to reopen or shared between agents. For a single accessible source and destination, ordinary copy/paste took fewer calls. [Trial data, tool calls and tokens](evidence/v1.1.0/README.md#codex-benchmark)
 
 ### First check by client
 
@@ -39,7 +47,7 @@ agentclip-ollama -Model qwen3:0.6b -Prompt 'Use clip_status and tell me the work
 
 Use the tool receipt when an agent summarizes its answer in prose. For a quick save/read check, have it save a unique made-up phrase with `clip_save({"text":"..."})`, read the returned `id` with `clip_read({"ref":"<id>","view":"text"})`, compare the text exactly, then remove that ID with `clip_drop({"ref":"<id>"})`. This checks storage and retrieval while preserving the current Windows clipboard and existing named slots.
 
-Try a handoff across two clients. In the first, ask “Save the text `Copper 17` in slot `handoff`.” In the second, ask “Read the text in slot `handoff`.” To paste it, ask the second client to stage `handoff` as text, focus an empty text field, press Ctrl+V and verify the characters. Both clients need the same Windows account, workspace and data directory. Clipboard staging and pasting also require the same window station. [Cross-client verification](evidence/multi-client.json)
+Try a handoff across two clients. In the first, ask “Save the text `Copper 17` in slot `handoff`.” In the second, ask “Read the text in slot `handoff`.” To paste it, ask the second client to stage `handoff` as text, focus an empty text field, press Ctrl+V and verify the characters. Both clients need the same Windows account, workspace and data directory. Clipboard staging and pasting also require the same window station. [Cross-client verification](evidence/v1.1.0/upgrade-clients.json)
 
 ## Save and paste by name
 
@@ -63,7 +71,7 @@ To paste the meshes, focus the receiving folder, stage `mesh_files` and paste. S
 
 ## Installation options
 
-The installer puts `agentclip` and `agentclip-ollama` on your user PATH under `%LOCALAPPDATA%\Programs\AgentClipboard`. The executable is unsigned. SHA-256 checks cover the binary distribution and the separate PowerShell Ollama adapter. The setup uses the harnesses and models already installed on the machine.
+The installer appends `%LOCALAPPDATA%\Programs\AgentClipboard\bin` to your user PATH. The version-independent launcher points new sessions at the active release. Upgrades recognize registrations from the 1.0.0 installer and preserve their workspace and vault. Custom registrations keep their existing command and setup reports them. The executable is unsigned. The installer verifies the SHA-256 of the roughly 12.5 MB ZIP, including its Ollama adapter.
 
 From a source checkout, run the following in Windows PowerShell 5.1 or PowerShell 7.
 
@@ -72,7 +80,7 @@ From a source checkout, run the following in Windows PowerShell 5.1 or PowerShel
 ```
 
 - To select clients, append `-Clients ClaudeCode,Ollama` or any combination of `Codex`, `ClaudeCode`, `ClaudeDesktop` and `Ollama`. Rerun setup after installing another client. `-DataDirectory 'D:\AgentClipboard'` selects a shared vault for newly configured clients.
-- For offline installation, use a source checkout and `-Archive .\AgentClipboard-1.0.0-win-x64.zip`. The checkout supplies `clients\ollama.ps1`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
+- For offline installation, use the matching installer and `-Archive .\AgentClipboard-1.1.0-win-x64.zip`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
 - The generated stdio configuration lives in `clients\agentclipboard.mcp.json` under the installation directory. Standalone Ollama UIs manage their own tool connections. Codex may show `enabled` together with `Auth Unsupported` for local stdio. [Installer source](install.ps1) · [Local MCP clients](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 
 ### Manual extraction and registration
@@ -80,7 +88,7 @@ From a source checkout, run the following in Windows PowerShell 5.1 or PowerShel
 Use Windows 11 x64 and run the MCP client under the same signed-in Windows user and desktop as the applications it controls. Put the release ZIP and its matching `.sha256` file in the same directory. Run in PowerShell from that directory.
 
 ```powershell
-$zip = Get-Item '.\AgentClipboard-1.0.0-win-x64.zip'
+$zip = Get-Item '.\AgentClipboard-1.1.0-win-x64.zip'
 $expected = ((Get-Content "$($zip.FullName).sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
 Expand-Archive -LiteralPath $zip.FullName -DestinationPath .
@@ -96,9 +104,11 @@ The registered server name can prefix tools, for example `mcp__agentclipboard__c
 
 ### Pair the actual UI driver
 
+Pair AgentClipboard with the desktop driver you already use, such as Windows-MCP. The driver selects the source, presses Copy, focuses the destination and presses Paste. AgentClipboard saves the selection and restores it on demand. The standalone Ollama command can save and stage. A host with desktop controls can also perform the keystrokes. [Windows-MCP](https://github.com/CursorTouch/Windows-MCP)
+
 1. Call `clip_status({})` and keep its `sequence`. In a disposable text field, enter a unique phrase such as `pair-<fresh UUID>-石`, select all, and Copy with the intended UI driver.
 2. Call `clip_save` with a fresh disposable `slot`, the observed `after_sequence`, and `expect_kind:"text"`. Use `clip_read` with `view:"text"` to compare the phrase.
-3. Copy a different phrase. Focus a second empty field, stage the first slot, and Paste. Compare the entire result. Remove the slot with `clip_drop`, then drop the returned ID to reclaim the test clip.
+3. Copy a different phrase. Focus a second empty field, stage the first slot, and Paste. Compare the entire result. Clean up with `clip_drop({"ref":"<test-slot>","purge":true})`.
 
 This two-way check detects clipboard isolation in browsers, remote sessions or virtual machines. An agent controlling a cloud browser needs a driver operating the same desktop as the local server. For a destination offering a file picker, supply the local path when it is already known. Type directly into a normal text input when that completes the task.
 
@@ -136,7 +146,11 @@ args = ["serve"]
 | `clip_drop` | `{"ref":"stone_normal"}` | Detaches the name and returns the ID. Dropping an unbound ID deletes the stored clip. |
 | `clip_status` | `{}` | Reports workspace, limits, vault usage, clipboard sequence and watcher state. |
 
-**Replace intentionally.** Read the slot metadata to obtain its current ID. Pass that ID as `if_current` on a new `clip_save` for the same slot. If another agent replaced it first, the call returns `slot_conflict` and the current binding. A former ID remains usable within history retention. Add a second name to retained data with `clip_save({"slot":"stone_backup","from_id":"<actual clip ID>"})`. Use `if_current` to guard a name removal as well.
+**Update a slot in one call.** Use `clip_save({"slot":"caption","text":"New caption","replace":true})` to create or replace deliberately. An existing binding is protected by default. For two agents editing the same slot, pass its last observed ID as `if_current`. A changed binding returns `slot_conflict` before capture when visible at preflight and is rechecked at commit. A replacement receipt includes `previous_id`. Add a second name with `clip_save({"slot":"backup","from_id":"<clip ID>"})`.
+
+**Clean up and search.** `clip_drop({"ref":"caption","purge":true})` removes the name and deletes its current capture if it has no other names. Former versions follow history retention. Filtered search returns `scanned`, `candidates` and `search_complete`. Follow `next_cursor` to finish a partial search. Optional fields accept JSON null. An `invalid_argument` receipt names the field and the rule.
+
+**Three-tool profile.** For a small model driving a GUI, launch `agentclip serve --profile lite`. It gets only `clip_save({"slot":"name"})`, `clip_stage({"ref":"name"})` and `clip_list({})`. Saving the same name replaces its binding. The installer uses the full six-tool profile so the setup prompt can call `clip_status`.
 
 **Copy timing.** Observe `clip_status` before pressing Copy. Pass `after_sequence` and optionally `wait_ms` or `expect_kind` to the save. A changed sequence means some application wrote to this station. Check the receipt before advancing to the next source. An optional `if_sequence` on stage protects against overwriting a newly changed clipboard. No process reserves a future paste.
 
@@ -146,8 +160,8 @@ args = ["serve"]
 
 ### Models and desktop spreadsheets
 
-- **3D exports.** Copy the model and its companion files in Explorer. Save with `file_mode:"snapshot"` under an allowed root, stage into a destination folder, then import through the editor. The test generates its own tetrahedron OBJ and MTL in a temporary folder. After both originals were deleted, Explorer restored both files byte-for-byte. A fresh Unity 6000.3.8f1 project and Blender 4.5.9 LTS each imported four vertex positions, four triangles and the named material. Bundle nested textures and dependencies in an archive when folder structure matters. Unity Hierarchy objects, components and ZBrush SubTools use application-specific workflows. ZBrush itself is untested. [3D test source](tests/interop/models.py) · [Model import receipts](evidence/interop-models.json)
-- **Spreadsheet values.** Save a block with `clip_save({"slot":"prices","text":"Item\tQty\r\nStone\t2"})`. Select the upper-left destination cell, call `clip_stage({"ref":"prices","as":"text"})`, paste and read back the target range. A 3 × 3 block landed correctly in two Excel ranges. Excel preserved a leading-zero ID in a Text-formatted cell and converted a second ID in a General cell to a number. Preformat identifier columns as Text. Excel marked a copied formula range as protected in this test. For formulas, formatting, validation or multi-sheet edits, use the workbook API. [Excel checks and timings](evidence/interop-excel.json)
+- **3D exports.** Copy the model and its companion files in Explorer. Save with `file_mode:"snapshot"` under an allowed root, stage into a destination folder, then import through the editor. The test generates its own tetrahedron OBJ and MTL in a temporary folder. After both originals were deleted, Explorer restored both files byte-for-byte. A fresh Unity 6000.3.8f1 project and Blender 4.5.9 LTS each imported four vertex positions, four triangles and the named material. Bundle nested textures and dependencies in an archive when folder structure matters. Unity Hierarchy objects, components and ZBrush SubTools use application-specific workflows. ZBrush itself is untested. [3D test source](tests/interop/models.py) · [Model import receipts](evidence/v1.1.0/interop-models.json)
+- **Spreadsheet values.** Save a block with `clip_save({"slot":"prices","text":"Item\tQty\r\nStone\t2"})`. Select the upper-left destination cell, call `clip_stage({"ref":"prices","as":"text"})`, paste and read back the target range. A 3 × 3 block landed correctly in two Excel ranges. Excel preserved a leading-zero ID in a Text-formatted cell and converted a second ID in a General cell to a number. Preformat identifier columns as Text. Excel marked a copied formula range as protected in this test. For formulas, formatting, validation or multi-sheet edits, use the workbook API. [Excel checks and timings](evidence/v1.1.0/interop-excel.json)
 
 ### Optional trusted import root
 
@@ -169,7 +183,9 @@ Named slots persist. Unnamed captures, detached versions and watcher items defau
 
 Payloads, paths, file names and request receipts use Windows current-user DPAPI. Workspace and slot names, sizes, kinds, dimensions and timestamps are visible local metadata. An application running as you can access your clipboard and may be able to decrypt your vault. History opt-outs block both explicit and automatic capture. Staged items carry Windows history and cloud opt-outs. A saved ID is the supported way to alias a staged clip. Logical deletion does not guarantee forensic erasure.
 
-Remove a Codex registration with `codex mcp remove agentclipboard`, or use the desktop executable from the manual setup above. For Claude Code, run `claude mcp remove --scope user agentclipboard`. For Claude Desktop, quit the app and remove the `agentclipboard` member from `mcpServers` in its configuration. Stop any watcher and close clients. Remove the program’s version and `clients` directories from your user PATH, then delete those program directories. The separate data directory at `%LOCALAPPDATA%\AgentClipboard` (or the custom `--data-dir`) contains the workspaces and materialized files. Allow outstanding pastes and file leases to finish before deleting that data.
+To include the source application in receipts, set `record_source_app` to `true` in the vault’s `config.json`. Captures can then record the clipboard owner’s process name and window class. This is an advisory clue. Window titles and document paths are excluded from provenance.
 
-See [contract and limits](docs/contract.md) for error recovery, configuration, search and fidelity details. The source checkout carries the release report and raw receipts in `evidence/`. [Build and verification instructions](docs/development.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+Remove a Codex registration with `codex mcp remove agentclipboard`. For Claude Code, use `claude mcp remove --scope user agentclipboard`. For Claude Desktop, quit and remove `agentclipboard` from `mcpServers` in its configuration. Stop the watcher and close clients. Remove the installation’s `bin` directory from your user PATH, then remove the program directory. The separate data directory at `%LOCALAPPDATA%\AgentClipboard` (or your custom `--data-dir`) contains saved items and staged file copies. Allow outstanding pastes and file leases to finish before deleting that data.
+
+Project resources include the [tool contract](docs/contract.md), [release evidence](evidence/v1.1.0/README.md), [changelog](CHANGELOG.md), [contributor guide](CONTRIBUTING.md), [build instructions](docs/development.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 

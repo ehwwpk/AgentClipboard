@@ -118,6 +118,33 @@ class Contract:
                     finally:
                         await call("clip_drop", {"ref": fresh["id"]})
                     self.check("agent setup text round-trip preserves the current clipboard", source_seq == native_sequence())
+                    create = await call("clip_save", {"slot":"api_review","text":"one","replace":None,"request_id":"null-test"})
+                    replay = await call("clip_save", {"slot":"api_review","text":"one","request_id":"null-test"})
+                    assert replay["replayed"] and replay["id"] == create["id"]
+                    conflict = await call("clip_save", {"slot":"api_review","after_sequence":token,"wait_ms":0}, "slot_conflict")
+                    assert conflict["current_id"] == create["id"]
+                    change = await call("clip_save", {"slot":"api_review","text":"two","replace":True})
+                    assert change["previous_id"] == create["id"]
+                    await call("clip_save", {"slot":"another_name","from_id":change["id"]})
+                    detached = await call("clip_drop", {"ref":"api_review","purge":True})
+                    assert detached["state"] == "detached" and detached["remaining_slots"] == ["another_name"]
+                    removed = await call("clip_drop", {"ref":"another_name","purge":True,"if_current":change["id"]})
+                    assert removed["state"] == "deleted"
+                    await call("clip_read", {"ref":change["id"]}, "clip_not_found")
+                    await call("clip_drop", {"ref":create["id"]})
+                    for tool, args, field in [
+                        ("clip_save", {"wait_ms":10}, "wait_ms"),
+                        ("clip_save", {"slot":"a","text":"x","files":["unused"]}, "files"),
+                        ("clip_save", {"text":"x","replace":True}, "replace"),
+                        ("clip_save", {"slot":"a","replace":True,"if_current":create["id"]}, "replace"),
+                        ("clip_read", {"ref":"a","offset":1}, "offset"),
+                        ("clip_read", {"ref":None}, "ref"),
+                        ("clip_save", {"unexpected":None}, "unexpected"),
+                    ]:
+                        assert not Draft202012Validator(self.schemas[tool].inputSchema).is_valid(args)
+                        fault = await call(tool,args,"invalid_argument")
+                        assert fault["field"] == field and field in fault["message"], fault
+                    self.check("single-call overwrite and purge, aliases, early conflict, nullable replay and schema dependencies", True)
                     await call("clip_save",{"after_sequence":token,"wait_ms":0},"clipboard_unchanged")
                     self.check("SDK server and the independent fixture share one private station", True)
 
@@ -263,6 +290,23 @@ class Contract:
         finally:
             code=wire.shutdown()
         self.check("current transport EOF cleanly releases the server", code==0 and wire.invalid==0 and wire.lines>=5 and not wire.errors)
+        lite = Pipe([*self.argv,"--profile","lite"])
+        try:
+            catalog = lite.ask("tools/list",{"_meta":META})["result"]["tools"]
+            assert {t["name"] for t in catalog} == {"clip_save","clip_stage","clip_list"}
+            def lite_call(tool, args):
+                return lite.ask("tools/call",{"_meta":META,"name":tool,"arguments":args})["result"]["structuredContent"]
+            self.witness.publish([(13,text("first"))])
+            first = lite_call("clip_save",{"slot":"lite_check"})
+            self.witness.publish([(13,text("second"))])
+            second = lite_call("clip_save",{"slot":"lite_check"})
+            assert second["previous_id"] == first["id"]
+            assert lite_call("clip_stage",{"ref":"lite_check"})["ok"] and self.witness.edit_paste() == "second"
+            assert lite_call("clip_save",{"slot":"lite_check","text":"unused"})["field"] == "text"
+            assert not lite_call("clip_drop",{"ref":"lite_check"})["ok"]
+            self.check("lite lists and enforces three tools and replaces a named clipboard in one call", True)
+        finally:
+            lite.shutdown()
         old=Pipe(self.argv)
         try:
             rev="2025-03-26"

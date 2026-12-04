@@ -17,6 +17,25 @@ internal static class Win32
     [DllImport("user32.dll", SetLastError = true)] internal static extern int EmptyClipboard();
     [DllImport("user32.dll")] internal static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] internal static extern nint GetClipboardOwner();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint hwnd, StringBuilder name, int size);
+
+    // The owner is advisory. Brokers and hidden windows can publish on behalf of another app.
+    internal static JsonObject? SourceApp()
+    {
+        nint owner = GetClipboardOwner();
+        if (owner == 0 || GetWindowThreadProcessId(owner, out uint pid) == 0 || pid > int.MaxValue) return null;
+        try
+        {
+            using var process = Process.GetProcessById((int)pid);
+            var result = new JsonObject { ["app"] = process.ProcessName };
+            var name = new StringBuilder(256);
+            if (GetClassName(owner, name, name.Capacity) > 0) result["window_class"] = name.ToString();
+            return result;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
+        { return null; }
+    }
     [DllImport("user32.dll", SetLastError = true)] internal static extern nint GetClipboardData(uint format);
     [DllImport("user32.dll", SetLastError = true)] internal static extern nint SetClipboardData(uint format, nint hmem);
     [DllImport("user32.dll", SetLastError = true)] internal static extern uint EnumClipboardFormats(uint format);
@@ -128,13 +147,14 @@ internal static class Win32
     }
 
     // Privacy markers have a DWORD payload. A malformed marker fails closed.
-    internal static bool Restricts(uint format)
+    internal static string MarkerState(uint format)
     {
         var handle = GetClipboardData(format);
-        if (handle == 0 || GlobalSize(handle) < 4) return true;
+        if (handle == 0) return "unavailable";
+        if (GlobalSize(handle) < 4) return "malformed";
         var ptr = GlobalLock(handle);
-        if (ptr == 0) return true;
-        try { return Marshal.ReadInt32(ptr) != 1; }
+        if (ptr == 0) return "unavailable";
+        try { return Marshal.ReadInt32(ptr) switch { 0 => "disabled", 1 => "allowed", _ => "malformed" }; }
         finally { GlobalUnlock(handle); }
     }
 

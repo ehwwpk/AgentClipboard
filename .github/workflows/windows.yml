@@ -10,6 +10,9 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
       - name: Build locked portable release
         shell: pwsh
         run: ./scripts/package.ps1
@@ -18,6 +21,19 @@ jobs:
         run: |
           dotnet restore tests/storage/StorageChecks.csproj --locked-mode
           dotnet run --project tests/storage/StorageChecks.csproj --no-restore -c Release
+      - name: Check inventory, multi-process storage, Windows clipboard and MCP contract
+        shell: pwsh
+        run: |
+          python -m pip install -r tests/requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $program = (Get-ChildItem artifacts/build-*/AgentClipboard/agentclip.exe | Select-Object -First 1).FullName
+          python scripts/check_inventory.py (Split-Path $program)
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/storage/verify.py $program
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/station.py -- python tests/native/verify.py --exe $program
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/station.py -- python tests/contract/verify.py $program
       - name: Check the CLI workspace hint and Ollama tool calls
         shell: pwsh
         run: |

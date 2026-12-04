@@ -120,7 +120,9 @@ class Suite:
         first = self.call("clip_list", query, ws="sparse")
         last = self.call("clip_list", dict(query, cursor=first["next_cursor"]), ws="sparse")
         self.check("empty sparse page advertises progress to later match",
-                   not first["items"] and [x["id"] for x in last["items"]] == [chosen])
+                   not first["items"] and [x["id"] for x in last["items"]] == [chosen]
+                   and first["scanned"] < first["candidates"] and not first["search_complete"]
+                   and last["scanned"] == last["candidates"] and last["search_complete"])
         invalid = self.call("clip_list", dict(query, cursor=first["next_cursor"]), ws="other", expect=False)
         changed = self.call("clip_list", dict(query, query="different", cursor=first["next_cursor"]), ws="sparse", expect=False)
         self.check("cursor cannot cross workspace or filters", invalid["code"] == changed["code"] == "invalid_cursor")
@@ -161,6 +163,19 @@ class Suite:
     def recovery(self):
         vault = self.root / "recover"
         saved=self.call("clip_save",{"slot":"safe","text":"safe fixture"},vault=vault)
+        with contextlib.closing(self.db(vault)) as c:
+            assert c.execute("PRAGMA journal_mode=DELETE").fetchone() == ("delete",)
+        assert self.call("clip_read",{"ref":"safe"},vault=vault)["id"] == saved["id"]
+        with contextlib.closing(self.db(vault)) as reader:
+            assert reader.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+            reader.execute("BEGIN")
+            prior = reader.execute("SELECT count(*) FROM slots").fetchone()
+            self.call("clip_save",{"slot":"parallel","text":"another process"},vault=vault)
+            assert reader.execute("SELECT count(*) FROM slots").fetchone() == prior
+            reader.rollback()
+            self.check("existing vault migrates to WAL and an active reader permits a separate writer",
+                       reader.execute("SELECT count(*) FROM slots").fetchone()[0] == prior[0] + 1)
+        self.call("clip_drop", {"ref":"parallel","purge":True}, vault=vault)
         code=("import sqlite3,sys,time; c=sqlite3.connect(sys.argv[1]); c.execute('BEGIN IMMEDIATE'); "
               "c.execute(\"DELETE FROM slots WHERE name='safe'\"); print('ready',flush=True); time.sleep(45)")
         with subprocess.Popen([sys.executable,"-c",code,str(vault/"vault.sqlite3")],stdout=subprocess.PIPE,text=True) as child:

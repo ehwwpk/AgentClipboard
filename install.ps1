@@ -5,7 +5,7 @@ Install the checksummed Windows release and connect local Codex, Claude and Olla
 .EXAMPLE
 .\install.ps1 -Workspace art -Clients ClaudeCode,Ollama
 .EXAMPLE
-.\install.ps1 -Archive .\AgentClipboard-1.0.0-win-x64.zip -NoRegister -NoPath
+.\install.ps1 -Archive .\AgentClipboard-1.1.0-win-x64.zip -NoRegister -NoPath
 #>
 [CmdletBinding()]
 param(
@@ -19,8 +19,8 @@ param(
     [switch]$NoPath
 )
 $ErrorActionPreference = 'Stop'
-$version = '1.0.0'
-$expectedHash = 'ea94ccb5eb6379790e1b0ced32cfc041e1dc7bf57fb2d0bc7e41e7f332dd2d27'
+$version = '1.1.0'
+$expectedHash = '7a7ef722e313f374b2a010694fb88a6842c920c393ff49c13f80a7d577acc6b0'
 $zipName = "AgentClipboard-$version-win-x64.zip"
 $releaseUrl = "https://github.com/ehwwpk/AgentClipboard/releases/download/v$version/$zipName"
 $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
@@ -83,7 +83,10 @@ function Register-Codex {
     $current = $codexRecord
     if ($current) {
         if ($current.enabled -and (Test-ServerBinding $current.transport)) { return 'enabled' }
-        return 'existing-configuration'
+        $t = $current.transport
+        if (!$current.enabled -or !(Test-LegacyBinding $t) -or $t.env -or $t.env_vars -or $t.cwd -or
+            $null -ne $current.enabled_tools -or $null -ne $current.disabled_tools -or
+            $null -ne $current.startup_timeout_sec -or $null -ne $current.tool_timeout_sec) { return 'existing-configuration' }
     }
     & $client mcp add agentclipboard -- $exe @launchArgs | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Codex could not register AgentClipboard.' }
@@ -91,8 +94,33 @@ function Register-Codex {
 }
 
 function Test-ServerBinding($Server) {
-    return (($null -eq $Server.type -or $Server.type -eq 'stdio') -and $Server.command -eq $exe -and
-        @($Server.args).Count -eq $launchArgs.Count -and ($Server.args -join '|') -ceq ($launchArgs -join '|'))
+    return ($null -ne $Server -and $Server.command -eq $exe -and (Test-Arguments $Server))
+}
+
+function Test-Arguments($Server) {
+    if (($Server.type -and $Server.type -ne 'stdio') -or @($Server.args).Count -ne $launchArgs.Count) { return $false }
+    for ($i=0; $i -lt $launchArgs.Count; $i++) { if ($Server.args[$i] -cne $launchArgs[$i]) { return $false } }
+    return $true
+}
+
+function Test-LegacyBinding($Server) {
+    return ($legacyVerified -and $Server.command -eq $legacyExe -and (Test-Arguments $Server))
+}
+
+function Update-LegacyJsonBinding([string]$Path, [string]$Original) {
+    # Replace only the command string of this server. Preserve other clients' keys, formatting and number precision.
+    foreach ($match in [regex]::Matches($Original,'(?<key>"(?:\\.|[^"\\])*")\s*:\s*(?<value>"(?:\\.|[^"\\])*")')) {
+        $value = $match.Groups['value']
+        if ((ConvertFrom-Json -InputObject ('[' + $match.Groups['key'].Value + ']')) -cne 'command' -or
+            (ConvertFrom-Json -InputObject ('[' + $value.Value + ']')) -ne $legacyExe) { continue }
+        $updated = $Original.Remove($value.Index,$value.Length).Insert($value.Index,(ConvertTo-Json -Compress -InputObject $exe))
+        $parsed = ConvertFrom-Json -InputObject $updated
+        if (Test-ServerBinding $parsed.mcpServers.agentclipboard) {
+            Write-ClientFile $Path $updated -Expected $Original
+            return
+        }
+    }
+    throw 'Could not identify the previous launcher in the client configuration.'
 }
 
 function Register-ClaudeCode {
@@ -102,16 +130,21 @@ function Register-ClaudeCode {
     Push-Location -LiteralPath $base
     try {
         $ErrorActionPreference = 'Continue'
-        $details = (& $client mcp get agentclipboard 2>&1 | Out-String)
-        if ($LASTEXITCODE -eq 0) {
-            if ($details -match ('(?im)^\s*Command:\s*' + [regex]::Escape($exe) + '\s*$') -and
-                $details -cmatch ('(?m)^\s*Args:\s*' + [regex]::Escape(($launchArgs -join ' ')) + '\s*$')) { return 'registered' }
-            return 'existing-configuration'
+        $folder = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { $env:USERPROFILE }
+        $path = Join-Path $folder '.claude.json'
+        if ([IO.File]::Exists($path)) {
+            $original = [IO.File]::ReadAllText($path)
+            $current = (ConvertFrom-Json -InputObject $original -ErrorAction Stop).mcpServers.agentclipboard
+            if ($current) {
+                if (Test-ServerBinding $current) { return 'registered' }
+                if (Test-LegacyBinding $current) { Update-LegacyJsonBinding $path $original; return 'registered' }
+                return 'existing-configuration'
+            }
         }
-        if ($details -notmatch '(?i)No MCP server (named|found)') { throw 'Claude Code could not inspect its MCP configuration.' }
-        $added = (& $client mcp add --transport stdio --scope user agentclipboard -- $exe @launchArgs 2>&1 | Out-String)
+        $null = & $client mcp get agentclipboard 2>&1
+        if ($LASTEXITCODE -eq 0) { return 'existing-configuration' }
+        $null = & $client mcp add --transport stdio --scope user agentclipboard -- $exe @launchArgs 2>&1
         if ($LASTEXITCODE -ne 0) {
-            if ($added -match '(?i)already exists') { return 'existing-configuration' }
             throw 'Claude Code could not register the user-scope MCP server.'
         }
         return 'registered'
@@ -160,6 +193,7 @@ function Register-ClaudeDesktop {
         $existing = $member.Value.PSObject.Properties['agentclipboard']
         if ($existing) {
             if (Test-ServerBinding $existing.Value) { return 'configured' }
+            if (Test-LegacyBinding $existing.Value) { Update-LegacyJsonBinding $path $original; return 'configured' }
             return 'existing-configuration'
         }
         # Walk JSON tokens to locate the top-level mcpServers object, including escaped property names.
@@ -191,25 +225,44 @@ function Register-ClaudeDesktop {
     return 'configured'
 }
 
-function Install-OllamaClient {
-    $clientUrl = 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/3f45b271ad2b72146c882a00500daaf8e26bd169/clients/ollama.ps1'
-    $sha = '5dd51835a07637007ae3eff0fcaa310272c5144f6cbd92674743106a12003cff'
-    $file = Join-Path $clientDir 'agentclip-ollama.ps1'
-    if (![IO.File]::Exists($file) -or (Get-Sha256 $file) -ne $sha) {
-        $tmp = Join-Path $clientDir ('ollama-' + [guid]::NewGuid().ToString('N') + '.tmp')
-        try {
-            $local = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'clients\ollama.ps1' }
-            if ($local -and [IO.File]::Exists($local) -and (Get-Sha256 $local) -eq $sha) { [IO.File]::Copy($local,$tmp) }
-            else {
-                $ProgressPreference = 'SilentlyContinue'
-                Invoke-WebRequest -UseBasicParsing -Uri $clientUrl -OutFile $tmp
-            }
-            if ((Get-Sha256 $tmp) -ne $sha) { throw 'Ollama client SHA-256 mismatch.' }
-            Unblock-File -LiteralPath $tmp
-            if ([IO.File]::Exists($file)) { [IO.File]::Replace($tmp,$file,[Management.Automation.Language.NullString]::Value) }
-            else { [IO.File]::Move($tmp,$file) }
-        } finally { if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) } }
+function Install-VerifiedFile([string]$Source, [string]$Target) {
+    if ([IO.File]::Exists($Target) -and (Get-Sha256 $Source) -eq (Get-Sha256 $Target)) { return }
+    $tmp = $Target + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        [IO.File]::Copy($Source,$tmp)
+        if ([IO.File]::Exists($Target)) { [IO.File]::Replace($tmp,$Target,[Management.Automation.Language.NullString]::Value) }
+        else { [IO.File]::Move($tmp,$Target) }
+    } finally { if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) } }
+}
+
+function Enable-Version {
+    $pointer = Join-Path $binDir 'current.txt'
+    $old = if ([IO.File]::Exists($pointer)) { [IO.File]::ReadAllText($pointer) }
+    if ($old -and ($old -notmatch '^\d+\.\d+\.\d+$' -or [version]$old -gt [version]$version)) {
+        throw 'A newer version or unrecognized launcher configuration already exists in this installation.'
     }
+    $launcher = Join-Path $destination 'agentclip-launcher.exe'
+    if ([IO.File]::Exists($exe) -and (Get-Sha256 $exe) -ne (Get-Sha256 $launcher)) {
+        # Version 1 launchers share the same pointer format. Keep a verified running launcher across upgrades.
+        if (!$old) { throw 'The launcher path already contains an unrecognized executable.' }
+        $previous = Join-Path (Join-Path $base $old) 'agentclip-launcher.exe'
+        if (!(Test-Path -LiteralPath $previous -PathType Leaf) -or (Get-Sha256 $exe) -ne (Get-Sha256 $previous)) {
+            throw 'The installed launcher differs from its versioned copy.'
+        }
+    } else { Install-VerifiedFile $launcher $exe }
+    Write-ClientFile $pointer $version
+    if ((& $exe --version) -ne $version -or $LASTEXITCODE -ne 0) {
+        if ($old) { Write-ClientFile $pointer $old -Expected $version }
+        throw 'The stable launcher failed its runtime check.'
+    }
+}
+
+function Get-UpdatedPath([string]$Value, [string]$Directory) {
+    $entries = @($Value -split ';' | Where-Object { $_ -and
+        !($legacyVerified -and $_.TrimEnd('\') -ieq (Split-Path $legacyExe)) -and
+        !($migrateClientPath -and $_.TrimEnd('\') -ieq $clientDir) })
+    if ($Directory -notin $entries) { $entries += $Directory }
+    return ($entries -join ';')
 }
 
 function Add-UserPath([string]$Directory) {
@@ -217,10 +270,10 @@ function Add-UserPath([string]$Directory) {
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
     try {
         $raw = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-        if ($Directory -notin ($raw -split ';')) {
+        $value = Get-UpdatedPath $raw $Directory
+        if ($value -cne $raw) {
             $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
             if ('Path' -in $key.GetValueNames()) { $kind = $key.GetValueKind('Path') }
-            $value = if ($raw) { "$Directory;$raw" } else { $Directory }
             $key.SetValue('Path', $value, $kind)
             if (-not ('AgentClipboardSetup.EnvironmentNotice' -as [type])) {
                 Add-Type -Namespace AgentClipboardSetup -Name EnvironmentNotice -MemberDefinition @'
@@ -234,7 +287,7 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr window, uint
                 'Environment', 2, 250, [ref]$result)
         }
     } finally { $key.Dispose() }
-    if ($Directory -notin ($env:Path -split ';')) { $env:Path = "$Directory;$env:Path" }
+    $env:Path = Get-UpdatedPath $env:Path $Directory
 }
 
 $base = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallRoot)).FullName
@@ -273,19 +326,28 @@ try {
     }
 }
 
-$exe = Join-Path $destination 'agentclip.exe'
-$actualVersion = & $exe --version
+$actualVersion = & (Join-Path $destination 'agentclip.exe') --version
 if ($LASTEXITCODE -ne 0 -or $actualVersion -ne $version) { throw 'Installed executable failed its version check.' }
 $targets = [ordered]@{Codex='skipped';ClaudeCode='skipped';ClaudeDesktop='skipped';Ollama='skipped'}
 $failures = [Collections.Generic.List[string]]::new()
 $clientDir = Join-Path $base 'clients'
+$binDir = [IO.Directory]::CreateDirectory((Join-Path $base 'bin')).FullName
+$exe = Join-Path $binDir 'agentclip.exe'
+$legacyRoot = Join-Path $base '1.0.0'
+$legacyExe = Join-Path $legacyRoot 'agentclip.exe'
+$legacyDll = Join-Path $legacyRoot 'agentclip.dll'
+$legacyVerified = ([IO.File]::Exists($legacyExe) -and [IO.File]::Exists($legacyDll) -and
+    (Get-Sha256 $legacyExe) -eq 'd3e1d6ffe1866b712853c21ca925eec02c09747230a59e9dfa2022aa78beb53e' -and
+    (Get-Sha256 $legacyDll) -eq '40f4cdf43d69dff62bd5d8c9ec82c79eadb55cf3b621cd145614f376ff982360')
+$migrateClientPath = $false
 $manifestPath = Join-Path $clientDir 'agentclipboard.mcp.json'
 $installLock = [Threading.Mutex]::new($false,'Local\AgentClipboardUserSetup-v1')
 $locked = $false
 try {
     try { $locked = $installLock.WaitOne(60000) } catch [Threading.AbandonedMutexException] { $locked = $true }
     if (!$locked) { throw 'Another AgentClipboard setup is running. Rerun after it finishes.' }
-    if (!$NoPath) { Add-UserPath $destination }
+    Enable-Version
+    if (!$NoPath) { Add-UserPath $binDir }
     if (!$NoRegister) {
         [void][IO.Directory]::CreateDirectory($clientDir)
         $codexClient = $null
@@ -342,7 +404,12 @@ try {
         $manifestMatches = $true
         if (![IO.File]::Exists($manifestPath)) { Write-ClientFile $manifestPath $manifest -CreateOnly }
         else {
-            $savedConfig = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($manifestPath))
+            $originalManifest = [IO.File]::ReadAllText($manifestPath)
+            $savedConfig = ConvertFrom-Json -InputObject $originalManifest
+            if (Test-LegacyBinding $savedConfig.mcpServers.agentclipboard) {
+                Update-LegacyJsonBinding $manifestPath $originalManifest
+                $savedConfig = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($manifestPath))
+            }
             $manifestMatches = Test-ServerBinding $savedConfig.mcpServers.agentclipboard
             if (!$manifestMatches) {
                 Write-Warning 'The portable MCP configuration kept its existing binding. Its path is in the setup result.'
@@ -356,8 +423,11 @@ try {
                     'ClaudeCode' { $targets.ClaudeCode = Register-ClaudeCode }
                     'ClaudeDesktop' { $targets.ClaudeDesktop = Register-ClaudeDesktop }
                     'Ollama' {
-                        Install-OllamaClient
-                        if (!$NoPath) { Add-UserPath $clientDir }
+                        $adapter = Join-Path $destination 'clients\ollama.ps1'
+                        Install-VerifiedFile $adapter (Join-Path $clientDir 'agentclip-ollama.ps1')
+                        Install-VerifiedFile $adapter (Join-Path $binDir 'agentclip-ollama.ps1')
+                        $migrateClientPath = $true
+                        if (!$NoPath) { Add-UserPath $binDir }
                         $targets.Ollama = if ($manifestMatches) { 'adapter-installed' } else { 'existing-configuration' }
                     }
                 }

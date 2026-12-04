@@ -2,8 +2,15 @@ global using System.IO;
 global using System.Text.Json.Nodes;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Text.Json.Serialization;
 
 namespace AgentClip;
+
+[JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(List<string>))]
+[JsonSerializable(typeof(JsonObject))]
+[JsonSerializable(typeof(JsonNode))]
+internal partial class ClipJson : JsonSerializerContext;
 
 public sealed class ClipFile
 {
@@ -24,6 +31,7 @@ public sealed class ClipData
     public List<string> Omitted { get; set; } = [];
     public List<string> Transformations { get; set; } = [];
     public bool CloudRestricted { get; set; }
+    public JsonObject? Source { get; set; }
     public string[] Kinds => [.. EnumerateKinds()];
     public string[] Formats => [.. EnumerateFormats()];
     public long SnapshotBytes => Files.Sum(f => f.Bytes?.LongLength ?? 0L);
@@ -63,30 +71,30 @@ public sealed class ClipError(string code, string message, string next, bool ret
                 if (!result.ContainsKey(key)) result[key] = value?.DeepClone();
         return result;
     }
-    public static ClipError Argument(string message) => new("invalid_argument", message,
-        "Check the tool schema and send supported argument names and values.");
+    public static ClipError Argument(string message, string field = "$") => new("invalid_argument", message,
+        "Correct the indicated field and retry.", details: new JsonObject { ["field"] = field });
 }
 
 internal static partial class Names
 {
     [GeneratedRegex("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex NamePattern();
-    public static string Slot(string value)
+    public static string Slot(string value, string field = "slot")
     {
         if (!NamePattern().IsMatch(value) || value.StartsWith("clip_", StringComparison.OrdinalIgnoreCase))
-            throw ClipError.Argument("Use 1–64 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit. The clip_ prefix is reserved.");
+            throw ClipError.Argument($"{field} must start with an ASCII letter or digit, use 1–64 letters, digits, dots, underscores or hyphens, and avoid the reserved clip_ prefix.", field);
         return value.ToLowerInvariant();
     }
 
-    public static string Id(string value)
+    public static string Id(string value, string field = "ref")
     {
         if (!value.StartsWith("clip_", StringComparison.OrdinalIgnoreCase) || value.Length != 41 ||
             !Guid.TryParseExact(value.AsSpan(5), "D", out var id))
-            throw ClipError.Argument("An immutable clip ID has the form clip_<UUID>.");
+            throw ClipError.Argument($"{field} must be an immutable clip ID of the form clip_<UUID>.", field);
         return "clip_" + id.ToString("D");
     }
 
     public static string Reference(string value) => value.StartsWith("clip_", StringComparison.OrdinalIgnoreCase)
-        ? Id(value) : Slot(value);
+        ? Id(value) : Slot(value, "ref");
 }
 

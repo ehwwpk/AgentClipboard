@@ -33,15 +33,18 @@ internal sealed partial class Vault
         if (d.Png != null) Add("image", d.Png);
         if (d.Files.Count > 0)
         {
-            Add("names", JsonSerializer.SerializeToUtf8Bytes(d.Files.Select(f => f.Name)));
+            Add("names", JsonSerializer.SerializeToUtf8Bytes(d.Files.Select(f => f.Name).ToArray(), ClipJson.Default.StringArray));
             if (d.FileMode == "reference")
-                Add("paths", JsonSerializer.SerializeToUtf8Bytes(d.Files.Select(f => f.Path)));
+                Add("paths", JsonSerializer.SerializeToUtf8Bytes(d.Files.Select(f => f.Path ?? throw InvalidData()).ToArray(), ClipJson.Default.StringArray));
             if (d.FileMode == "snapshot")
                 for (int i = 0; i < d.Files.Count; i++)
                     Add("file", d.Files[i].Bytes ?? throw InvalidData(), checked(i * PartsPerFile));
         }
-        if (d.Omitted.Count != 0 || d.Transformations.Count != 0)
-            Add("details", JsonSerializer.SerializeToUtf8Bytes(new { omitted = d.Omitted, transformations = d.Transformations }));
+        if (d.Omitted.Count != 0 || d.Transformations.Count != 0 || d.Source != null)
+            Add("details", JsonSerializer.SerializeToUtf8Bytes(new JsonObject {
+                ["omitted"] = JsonSerializer.SerializeToNode(d.Omitted, ClipJson.Default.ListString),
+                ["transformations"] = JsonSerializer.SerializeToNode(d.Transformations, ClipJson.Default.ListString),
+                ["source"] = d.Source?.DeepClone() }, ClipJson.Default.JsonObject));
         return result;
     }
 
@@ -77,7 +80,7 @@ internal sealed partial class Vault
 
     private static string[] StringArray(byte[] bytes)
     {
-        try { return JsonSerializer.Deserialize<string[]>(bytes) ?? throw InvalidData(); }
+        try { return JsonSerializer.Deserialize(bytes, ClipJson.Default.StringArray) ?? throw InvalidData(); }
         catch (JsonException) { throw InvalidData(); }
     }
 
@@ -97,6 +100,7 @@ internal sealed partial class Vault
         var d = new ClipData {
             Width = row.Width, Height = row.Height, FileMode = row.FileMode, CloudRestricted = row.CloudRestricted
         };
+        if (policy.RecordSourceApp) d.Source = Details(c,tx,row.Key)?["source"] as JsonObject;
         if ((all || view == "text") && (row.Mask & TextMask) != 0)
             d.Text = Utf8.GetString(ReadParts(c, tx, row.Key, "text", 2L * policy.MaxNativeBytes) ?? throw InvalidData());
         if ((all || view == "html") && (row.Mask & HtmlMask) != 0)

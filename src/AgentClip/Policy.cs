@@ -20,6 +20,7 @@ public sealed class Policy
     public long MaxMaterializationBytes { get; set; } = 512L << 20;
     public int MaxHistoryEntries { get; set; } = 200;
     public int HistoryDays { get; set; } = 7;
+    public bool RecordSourceApp { get; set; }
     public const int MaxTextInput = 1 << 20;
     public const int MaxReadBytes = 16 << 10;
     public const int MaxEnvelopeBytes = 8 << 20;
@@ -37,9 +38,10 @@ public sealed class Policy
             var a = new Arguments(json);
             a.Only("version","allow_roots","max_native_bytes","max_pixels","max_decoded_bytes","max_files",
                 "max_snapshot_bytes","max_vault_bytes","max_materialization_bytes","history_days",
-                "max_history_entries","thumbnail_side","max_thumbnail_bytes","max_native_working_bytes");
+                "max_history_entries","thumbnail_side","max_thumbnail_bytes","max_native_working_bytes","record_source_app");
             if (a.Int("version", 0, 1, 1) != 1) throw ClipError.Argument("Use policy version 1.");
             p.AllowRoots = a.Strings("allow_roots", 64)?.Select(LocalAbsolute).ToList() ?? [];
+            p.RecordSourceApp = a.Bool("record_source_app");
             p.MaxNativeBytes = a.Int("max_native_bytes", p.MaxNativeBytes, 1, 64 << 20);
             p.MaxPixels = a.Int("max_pixels", p.MaxPixels, 1, 32_000_000);
             p.MaxDecodedBytes = a.Int("max_decoded_bytes", p.MaxDecodedBytes, 4, 128 << 20);
@@ -79,7 +81,7 @@ public sealed class Policy
         ["max_materialization_bytes"] = MaxMaterializationBytes, ["max_history_entries"] = MaxHistoryEntries,
         ["history_days"] = HistoryDays, ["thumbnail_side"] = MaxThumbnailSide, ["max_thumbnail_bytes"] = MaxThumbnailBytes,
         ["direct_text_utf8_bytes"] = MaxTextInput, ["read_utf8_bytes"] = MaxReadBytes,
-        ["transport_line_bytes"] = MaxEnvelopeBytes, ["import_roots"] = AllowRoots.Count
+        ["transport_line_bytes"] = MaxEnvelopeBytes, ["import_roots"] = AllowRoots.Count, ["record_source_app"] = RecordSourceApp
     };
 }
 

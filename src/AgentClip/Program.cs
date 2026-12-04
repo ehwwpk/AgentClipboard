@@ -8,9 +8,9 @@ namespace AgentClip;
 
 internal static class Program
 {
-    public const string Version = "1.0.0";
-    private const string Help = """
-        AgentClipboard 1.0.0 · portable named clipboard for Windows
+    public static readonly string Version = typeof(Program).Assembly.GetName().Version!.ToString(3);
+    private static readonly string Help = $"""
+        AgentClipboard {Version} · portable named clipboard for Windows
         agentclip serve                    MCP over standard input and output
         agentclip doctor [--json]          Inspect the vault and desktop
         agentclip watch                    Record allowed clipboard changes until Ctrl+C
@@ -18,7 +18,7 @@ internal static class Program
         agentclip stage <slot-or-id>       Stage before Paste
         agentclip call <tool>              Read a UTF-8 JSON object from stdin
         agentclip --version | --help
-        Options: --workspace NAME   --allow-root LOCAL_PATH (repeatable)
+        Options: --workspace NAME   --allow-root LOCAL_PATH (repeatable)   --profile full|lite (serve)
                  --data-dir LOCAL_PATH   --diagnostics (doctor only)
         """;
 
@@ -33,18 +33,19 @@ internal static class Program
         try
         {
             var words = new List<string>(); var roots = new List<string>();
-            string? workspace = null, root = null; bool diagnostic = false, json = false;
+            string? workspace = null, root = null, profile = null; bool diagnostic = false, json = false;
             for (int i = 0; i < args.Length; i++)
             {
                 string arg = args[i];
-                if (arg is "--workspace" or "--allow-root" or "--data-dir")
+                if (arg is "--workspace" or "--allow-root" or "--data-dir" or "--profile")
                 {
                     if (++i == args.Length || args[i].StartsWith("--",StringComparison.Ordinal))
-                        throw ClipError.Argument("A launch option requires a value.");
+                        throw ClipError.Argument($"{arg} requires a value.", arg);
                     if (arg == "--workspace" && workspace == null) workspace = args[i];
                     else if (arg == "--allow-root") roots.Add(args[i]);
                     else if (arg == "--data-dir" && root == null) root = args[i];
-                    else throw ClipError.Argument("A launch option was supplied twice.");
+                    else if (arg == "--profile" && profile == null) profile = args[i];
+                    else throw ClipError.Argument($"{arg} was supplied twice.", arg);
                 }
                 else if (arg == "--diagnostics" && !diagnostic) diagnostic = true;
                 else if (arg == "--json" && !json) json = true;
@@ -52,12 +53,14 @@ internal static class Program
                 else words.Add(arg);
             }
             string[] command = [..words];
+            if (profile != null && (command is not ["serve"] || profile is not ("full" or "lite")))
+                throw ClipError.Argument("--profile requires serve and accepts full or lite.", "--profile");
             if (diagnostic && command is not ["doctor"]) throw ClipError.Argument("Use --diagnostics only with doctor.");
             var policy = Policy.Load(root,workspace,roots);
             using var service = new ClipService(policy);
             if (command is ["serve"])
             {
-                await Serve(service,untilClose.Token);
+                await Serve(service,untilClose.Token,profile == "lite");
                 return 0;
             }
             if (command is ["watch"])
@@ -79,7 +82,7 @@ internal static class Program
                     if (!json)
                     {
                         Console.WriteLine("AgentClipboard "+Version+" · local diagnostics");
-                        Console.WriteLine(reply.Data.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                        Console.WriteLine(reply.Data.ToJsonString(new JsonSerializerOptions { WriteIndented = true, TypeInfoResolver = ClipJson.Default }));
                         Console.WriteLine("Register from the extracted directory in PowerShell:");
                         Console.WriteLine($"codex mcp add agentclipboard -- (Resolve-Path .\\agentclip.exe).Path serve --workspace {policy.Workspace}");
                         if ((bool?)reply.Data["clipboard_available"] != true)
@@ -107,8 +110,9 @@ internal static class Program
                 default: throw ClipError.Argument("Unknown command or extra arguments. Run agentclip --help.");
             }
             if (reply.Image != null)
-                Console.WriteLine(JsonSerializer.Serialize(new { structuredContent=reply.Data,
-                    content=new[]{new {type="image",mimeType="image/png",data=Convert.ToBase64String(reply.Image)}} }));
+                Console.WriteLine(new JsonObject { ["structuredContent"] = reply.Data,
+                    ["content"] = new JsonArray(new JsonObject { ["type"] = "image", ["mimeType"] = "image/png",
+                        ["data"] = Convert.ToBase64String(reply.Image) }) }.ToJsonString());
             else Console.WriteLine(reply.Data.ToJsonString());
             return (bool?)reply.Data["ok"] == true ? 0 : 1;
         }
@@ -121,23 +125,23 @@ internal static class Program
         }
     }
 
-    private static async Task Serve(ClipService service,CancellationToken ct)
+    private static async Task Serve(ClipService service,CancellationToken ct,bool lite)
     {
         var options = new McpServerOptions
         {
             ServerInfo = new Implementation { Name="agentclipboard",Version=Version },
-            ServerInstructions = ToolCatalog.Instructions,
+            ServerInstructions = lite ? ToolCatalog.LiteInstructions : ToolCatalog.Instructions,
             ScopeRequests = false,
             Capabilities = new ServerCapabilities { Tools = new ToolsCapability() },
             Handlers = new McpServerHandlers
             {
-                ListToolsHandler = (_,_) => ValueTask.FromResult(new ListToolsResult { Tools=ToolCatalog.Tools }),
+                ListToolsHandler = (_,_) => ValueTask.FromResult(new ListToolsResult { Tools=lite ? ToolCatalog.LiteTools : ToolCatalog.Tools }),
                 CallToolHandler = async (request,cancel) =>
                 {
                     var args=new JsonObject();
                     if (request.Params.Arguments is {} fields)
                         foreach (var (k,v) in fields) args[k]=JsonNode.Parse(v.GetRawText());
-                    var result=await service.Call(request.Params.Name,args,cancel);
+                    var result=await service.Call(request.Params.Name,args,cancel,lite);
                     var response=new CallToolResult { StructuredContent=JsonWire.Element(result.Data),
                         Content=[new TextContentBlock { Text=result.Data.ToJsonString() }],IsError=(bool?)result.Data["ok"]!=true };
                     if (result.Image!=null) response.Content.Add(ImageContentBlock.FromBytes(result.Image,"image/png"));

@@ -13,7 +13,7 @@ internal sealed partial class Vault
     private RequestKey Key(string requestId,string arguments)
     {
         if (requestId.Length is <1 or >128 || requestId.Any(char.IsControl))
-            throw new ClipError("invalid_argument","The request ID must be a short printable string.","Use a fresh UUID or another identifier of at most 128 characters.");
+            throw ClipError.Argument("request_id must contain 1–128 characters and no control characters.","request_id");
         return new(Mac("request-id",requestId),Mac("arguments",arguments));
     }
 
@@ -44,15 +44,33 @@ internal sealed partial class Vault
         return receipt;
     }
 
+    internal void CheckSlot(string slot, string? guard, string? fromId) => Guard(() => {
+        using var connection = Open();
+        return Binding(connection, null, slot, guard, fromId, false);
+    });
+
+    private Row? Binding(SqliteConnection connection, SqliteTransaction? transaction, string slot,
+        string? guard, string? fromId, bool replace)
+    {
+        using var find = Statement(connection, transaction,
+            $"SELECT {Columns} FROM clips c JOIN slots s ON s.k=c.k WHERE s.workspace=$w AND s.name=$slot",
+            ("$w",policy.Workspace), ("$slot",slot));
+        using var reader = find.ExecuteReader();
+        var existing = reader.Read() ? ReadRow(reader) : null;
+        if (guard != null ? existing?.Id != guard : !replace && existing != null && existing.Id != fromId)
+            throw Conflict(existing?.Id);
+        return existing;
+    }
+
     internal JsonObject Save(ClipData? newData,string? fromId,string? slot,string? ifCurrent,string? requestId,
-        string canonicalArguments,CancellationToken ct) => Guard(() => {
+        string canonicalArguments,CancellationToken ct, bool replace = false) => Guard(() => {
         if ((newData==null)==(fromId==null))
-            throw new ClipError("invalid_argument","A save needs exactly one source.","Use a clipboard capture, one direct input, or an existing clip ID.");
+            throw ClipError.Argument("Supply one capture or use from_id to alias an existing clip.","from_id");
         if (slot!=null) slot=Slot(slot);
         if (fromId!=null) fromId=Id(fromId);
         if (ifCurrent!=null)
         {
-            if (slot==null) throw new ClipError("invalid_argument","A replacement guard requires a slot.","Include both the slot and its current clip ID.");
+            if (slot==null) throw ClipError.Argument("if_current requires a slot.","if_current");
             ifCurrent=Id(ifCurrent);
         }
         var key=requestId==null ? null : Key(requestId,canonicalArguments);
@@ -78,17 +96,8 @@ internal sealed partial class Vault
         if (key!=null && Replay(c,tx,key,now) is { } winner) { tx.Commit(); return winner; }
         ct.ThrowIfCancellationRequested();
         Expire(c,tx,now);
-        Row? existing=null;
-        if (slot!=null)
-        {
-            using var find=Statement(c,tx,$"SELECT {Columns} FROM clips c JOIN slots s ON s.k=c.k WHERE s.workspace=$w AND s.name=$slot",
-                ("$w",policy.Workspace),("$slot",slot));
-            using var r=find.ExecuteReader();
-            if (r.Read()) existing=ReadRow(r);
-            if ((ifCurrent!=null && existing?.Id!=ifCurrent) ||
-                (ifCurrent==null && existing!=null && existing.Id!=fromId))
-                throw Conflict(existing?.Id);
-        }
+        // Recheck under the write lock. Another client can rebind a name during capture.
+        var existing = slot == null ? null : Binding(c, tx, slot, ifCurrent, fromId, replace);
         Row row;
         if (newData!=null)
         {
@@ -100,7 +109,7 @@ internal sealed partial class Vault
                 VALUES($w,$id,$now,$now,$mask,$native,$snapshot,$width,$height,$count,$mode,$formats,$partial,$cloud)
                 """,("$w",policy.Workspace),("$id",id),("$now",now),("$mask",mask),("$native",newData.NativeBytes),
                 ("$snapshot",newData.SnapshotBytes),("$width",newData.Width),("$height",newData.Height),
-                ("$count",newData.Files.Count),("$mode",newData.FileMode),("$formats",JsonSerializer.Serialize(newData.Formats)),
+                ("$count",newData.Files.Count),("$mode",newData.FileMode),("$formats",JsonSerializer.Serialize(newData.Formats,ClipJson.Default.StringArray)),
                 ("$partial",newData.Omitted.Count!=0),("$cloud",newData.CloudRestricted));
             long k=Number(c,tx,"SELECT last_insert_rowid()");
             foreach (var part in parts!)
@@ -130,15 +139,18 @@ internal sealed partial class Vault
         receipt["ok"]=true;
         receipt["state"]="saved";
         if (slot!=null) receipt["slot"]=slot;
+        if (existing != null && existing.Key != row.Key) receipt["previous_id"] = existing.Id;
         if (newData!=null)
         {
-            if (newData.Omitted.Count>0) receipt["omitted"]=JsonSerializer.SerializeToNode(newData.Omitted);
-            if (newData.Transformations.Count>0) receipt["transformations"]=JsonSerializer.SerializeToNode(newData.Transformations);
+            if (newData.Source != null) receipt["source"] = newData.Source.DeepClone();
+            if (newData.Omitted.Count>0) receipt["omitted"]=JsonSerializer.SerializeToNode(newData.Omitted,ClipJson.Default.ListString);
+            if (newData.Transformations.Count>0) receipt["transformations"]=JsonSerializer.SerializeToNode(newData.Transformations,ClipJson.Default.ListString);
         }
         else if (Details(c,tx,row.Key) is { } details)
         {
             foreach (var field in details)
                 if (field.Value is JsonArray { Count: >0 }) receipt[field.Key]=field.Value.DeepClone();
+            if (policy.RecordSourceApp && details["source"] is JsonObject origin) receipt["source"] = origin.DeepClone();
         }
         if (key!=null)
         {
@@ -146,7 +158,7 @@ internal sealed partial class Vault
                 throw Limit("The vault's 24-hour retry receipt limit has been reached.");
             Exec(c,tx,"INSERT INTO receipts(workspace,token,args,expires,receipt) VALUES($w,$token,$args,$expiry,$receipt)",
                 ("$w",policy.Workspace),("$token",key.Token),("$args",key.Arguments),("$expiry",now+86_400_000),
-                ("$receipt",Wrap(JsonSerializer.SerializeToUtf8Bytes(receipt))));
+                ("$receipt",Wrap(JsonSerializer.SerializeToUtf8Bytes(receipt,ClipJson.Default.JsonObject))));
         }
         ct.ThrowIfCancellationRequested();
         tx.Commit();
@@ -157,7 +169,7 @@ internal sealed partial class Vault
     {
         var details=new JsonObject();
         if (current!=null) details["current_id"]=current;
-        return new ClipError("slot_conflict","The slot does not match the requested binding.","Read the current slot and use its clip ID as if_current for intentional replacement.",false,details);
+        return new ClipError("slot_conflict","The slot does not match the requested binding.","Use current_id as if_current for a guarded change, or use replace:true on a save to overwrite intentionally.",false,details);
     }
 
     private void Expire(SqliteConnection c,SqliteTransaction tx,long now)
@@ -192,10 +204,10 @@ internal sealed partial class Vault
         foreach (long k in remove) Exec(c,tx,"DELETE FROM clips WHERE k=$k",("$k",k));
     }
 
-    internal JsonObject Drop(string reference,string? ifCurrent) => Guard(() => {
+    internal JsonObject Drop(string reference,string? ifCurrent,bool purge = false) => Guard(() => {
         bool byId=IdPrefix(reference);
         if (ifCurrent!=null && byId)
-            throw new ClipError("invalid_argument","A removal guard is valid only for slot names.","Drop the slot with if_current or drop an already-unbound ID.");
+            throw ClipError.Argument("if_current requires a named slot in ref.","if_current");
         if (ifCurrent!=null) ifCurrent=Id(ifCurrent);
         using var c=Open();
         using var tx=c.BeginTransaction(deferred:false);
@@ -208,7 +220,7 @@ internal sealed partial class Vault
             var names=Names(c,tx,row.Key);
             if (names.Length!=0)
                 throw new ClipError("slot_in_use","This clip still has active slot names.","Detach the listed names individually before dropping the immutable clip ID.",false,
-                    new JsonObject { ["slots"]=JsonSerializer.SerializeToNode(names) });
+                    new JsonObject { ["slots"]=JsonSerializer.SerializeToNode(names,ClipJson.Default.StringArray) });
             Exec(c,tx,"DELETE FROM clips WHERE workspace=$w AND k=$k",("$w",policy.Workspace),("$k",row.Key));
             receipt["state"]="deleted";
         }
@@ -217,16 +229,25 @@ internal sealed partial class Vault
             if (ifCurrent!=null && ifCurrent!=row.Id) throw Conflict(row.Id);
             string name=Slot(reference);
             Exec(c,tx,"DELETE FROM slots WHERE workspace=$w AND name=$name",("$w",policy.Workspace),("$name",name));
-            MarkUnbound(c,tx,row.Key,now);
-            // Releasing a name must remain possible even after the operator lowers the vault byte quota.
-            Exec(c,tx,"""
-                DELETE FROM clips WHERE k IN (SELECT k FROM clips WHERE workspace=$w AND unbound_since IS NOT NULL
-                AND k!=$keep ORDER BY unbound_since DESC,k DESC LIMIT -1 OFFSET $n)
-                """,("$w",policy.Workspace),("$keep",row.Key),
-                ("$n",Math.Max(0, policy.MaxHistoryEntries-(Names(c,tx,row.Key).Length==0 ? 1 : 0))));
-            receipt["state"]="detached";
+            var remaining = Names(c,tx,row.Key);
+            if (purge && remaining.Length == 0)
+            {
+                Exec(c,tx,"DELETE FROM clips WHERE workspace=$w AND k=$k",("$w",policy.Workspace),("$k",row.Key));
+                receipt["state"]="deleted";
+            }
+            else
+            {
+                MarkUnbound(c,tx,row.Key,now);
+                // Detaching still works after a quota reduction.
+                Exec(c,tx,"""
+                    DELETE FROM clips WHERE k IN (SELECT k FROM clips WHERE workspace=$w AND unbound_since IS NOT NULL
+                    AND k!=$keep ORDER BY unbound_since DESC,k DESC LIMIT -1 OFFSET $n)
+                    """,("$w",policy.Workspace),("$keep",row.Key),
+                    ("$n",Math.Max(0, policy.MaxHistoryEntries-(remaining.Length==0 ? 1 : 0))));
+                receipt["state"]="detached";
+            }
             receipt["slot"]=name;
-            receipt["remaining_slots"]=JsonSerializer.SerializeToNode(Names(c,tx,row.Key));
+            receipt["remaining_slots"]=JsonSerializer.SerializeToNode(remaining,ClipJson.Default.StringArray);
         }
         using (var leases=Statement(c,tx,"SELECT count(*),max(expires) FROM file_leases WHERE workspace=$w AND clip_id=$id",
             ("$w",policy.Workspace),("$id",row.Id)))

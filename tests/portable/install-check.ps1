@@ -29,12 +29,12 @@ public static extern int RegOverridePredefKey(System.IntPtr key, System.IntPtr r
         $virtual = $fixture.OpenSubKey('Environment')
         try {
             $raw = $virtual.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-            if ($raw -ne ((Split-Path $result.Executable) + ';%USERPROFILE%\Existing') -or
+            if ($raw -ne ('%USERPROFILE%\Existing;' + (Split-Path $result.Executable)) -or
                 $virtual.GetValueKind('Path') -ne [Microsoft.Win32.RegistryValueKind]::ExpandString) { throw 'User PATH changed unexpectedly.' }
         } finally { $virtual.Dispose() }
         $adapter = & $Installer @parameters -Archive $Archive -Clients Ollama
         if ($adapter.Ollama -ne 'adapter-installed' -or
-            (Get-Command agentclip-ollama -CommandType ExternalScript).Source -ne (Join-Path (Split-Path $adapter.McpConfig) 'agentclip-ollama.ps1')) {
+            (Get-Command agentclip-ollama -CommandType ExternalScript).Source -ne (Join-Path (Split-Path $adapter.Executable) 'agentclip-ollama.ps1')) {
             throw 'The short Ollama command was not found on the installed PATH.'
         }
     } finally {
@@ -53,7 +53,7 @@ if ($PublicScript) {
 } else {
     $install = & $Installer @parameters -Archive $Archive -NoPath
 }
-if ($install.Version -ne '1.0.0' -or $install.Codex -ne 'enabled') { throw 'Public archive or desktop Codex registration failed.' }
+if ($install.Version -ne (& $install.Executable --version) -or $install.Codex -ne 'enabled') { throw 'Public archive or desktop Codex registration failed.' }
 if ($install.ClaudeDesktop -ne 'configured' -or $install.Ollama -ne 'adapter-installed') { throw 'Desktop or Ollama client setup failed.' }
 if ($env:AGENTCLIP_QA_CLAUDE -and $install.ClaudeCode -ne 'registered') { throw 'Claude Code registration failed.' }
 $desktopPath = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
@@ -97,6 +97,7 @@ $checks = [ordered]@{
     existing_config_preserved=$true
     invalid_zip_refused=$true
     exe=$install.Executable
+    version=$install.Version
     codex=$codexCli
     claude_code=$install.ClaudeCode
     desktop_json_preserved=$true

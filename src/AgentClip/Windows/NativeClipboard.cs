@@ -86,6 +86,7 @@ internal sealed class NativeClipboard : IDisposable
     {
         internal byte[]? Text, Html, Files, Image;
         internal bool Png, CloudRestricted;
+        internal JsonObject? Source;
         internal List<string> Omitted = [];
     }
 
@@ -93,13 +94,19 @@ internal sealed class NativeClipboard : IDisposable
     {
         var ids = Win32.Enumerate();
         // Inspect marker presence and values before requesting ANY content.
-        if (ids.Contains(formats.Exclude) || (ids.Contains(formats.History) && Win32.Restricts(formats.History)))
+        bool excluded = ids.Contains(formats.Exclude);
+        string? history = !excluded && ids.Contains(formats.History) ? Win32.MarkerState(formats.History) : null;
+        if (excluded || history is not (null or "allowed"))
         {
             if (watcher && ids.Contains(formats.Provenance)) throw new ClipError("own_stage", "A previously staged item was skipped.", "Continue watching.");
-            throw new ClipError("protected_clip", "The source has disabled clipboard persistence.", "Use a permitted source or bind an existing saved ID.");
+            throw new ClipError("protected_clip", "The source's privacy marker prevents this capture.",
+                "Use a permitted source or bind an existing saved ID.", details: new JsonObject {
+                    ["marker"] = excluded ? "ExcludeClipboardContentFromMonitorProcessing" : "CanIncludeInClipboardHistory",
+                    ["marker_state"] = excluded ? "present" : history });
         }
         if (watcher && ids.Contains(formats.Provenance)) throw new ClipError("own_stage", "An item with the staging marker was skipped.", "Continue watching.");
-        var raw = new Raw { CloudRestricted = ids.Contains(formats.Cloud) && Win32.Restricts(formats.Cloud) };
+        var raw = new Raw { CloudRestricted = ids.Contains(formats.Cloud) && Win32.MarkerState(formats.Cloud) != "allowed",
+            Source = policy.RecordSourceApp ? Win32.SourceApp() : null };
         var unknown = ids.Where(id => !formats.Recognized(id)).Take(13).Select(formats.Name).ToList();
         if (unknown.Count == 13) unknown[12] = "(more formats)";
         raw.Omitted = unknown;
@@ -129,7 +136,7 @@ internal sealed class NativeClipboard : IDisposable
 
     private ClipData ConvertRaw(Raw raw)
     {
-        var clip = new ClipData { Omitted = raw.Omitted, CloudRestricted = raw.CloudRestricted };
+        var clip = new ClipData { Omitted = raw.Omitted, CloudRestricted = raw.CloudRestricted, Source = raw.Source };
         if (raw.Text is not null) clip.Text = ClipboardFormats.Text(raw.Text);
         if (raw.Html is not null) clip.Html = ClipboardFormats.Html(raw.Html);
         if (raw.Files is not null) { clip.Files = ClipboardFormats.Files(raw.Files, policy.MaxFiles); clip.FileMode = "reference"; }
@@ -235,15 +242,15 @@ internal sealed class NativeClipboard : IDisposable
                     {
                         if (publish(buffer.Format, buffer.Handle) == 0)
                             throw new ClipError("clipboard_write_incomplete", "Windows stopped accepting formats after clearing the clipboard.", "Inspect status, then deliberately stage again before pasting.", false,
-                                new JsonObject { ["clipboard_changed"] = true, ["formats"] = JsonSerializer.SerializeToNode(published) });
+                                new JsonObject { ["clipboard_changed"] = true, ["formats"] = JsonSerializer.SerializeToNode(published, ClipJson.Default.ListString) });
                         buffer.Transfer();
                         published.Add(buffer.Name);
                     }
                     return new JsonObject
                     {
                         ["ok"] = true, ["state"] = "staged",
-                        ["formats"] = JsonSerializer.SerializeToNode(content),
-                        ["policy_formats"] = JsonSerializer.SerializeToNode(published.Take(4).ToArray()),
+                        ["formats"] = JsonSerializer.SerializeToNode(content, ClipJson.Default.ListString),
+                        ["policy_formats"] = JsonSerializer.SerializeToNode(published.Take(4).ToArray(), ClipJson.Default.StringArray),
                         ["sequence"] = null
                     };
                 }, ct, (hwnd, receipt) =>
@@ -384,7 +391,7 @@ internal sealed class NativeClipboard : IDisposable
 
     private static ClipError Inconclusive() => new("sequence_unavailable", "Windows could not establish a fresh clipboard change.", "Complete the source copy and obtain a new observation.", true);
     private static ClipError Unsupported(List<string> formats) => new("unsupported_format", "The clipboard contains an unsupported data representation.", "Copy as Unicode text, HTML, pixels or local files, or allow a partial capture.", false,
-        new JsonObject { ["unsupported_formats"] = JsonSerializer.SerializeToNode(formats) });
+        new JsonObject { ["unsupported_formats"] = JsonSerializer.SerializeToNode(formats, ClipJson.Default.ListString) });
 
     public void Dispose() { window?.Dispose(); }
     private sealed class Formats

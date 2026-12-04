@@ -12,9 +12,8 @@ internal static class ClipboardFormats
 
     internal static string Text(byte[] raw)
     {
-        if (raw.Length < 2 || raw.Length % 2 != 0) throw ImageCodec.Invalid("Unicode text");
         var end = FirstWideNul(raw, 0);
-        if (end < 0 || raw.AsSpan(end).IndexOfAnyExcept((byte)0) >= 0) throw ImageCodec.Invalid("Unicode text termination");
+        if (end < 0) throw ImageCodec.Invalid("Unicode text termination");
         try { return Wide.GetString(raw, 0, end); }
         catch (DecoderFallbackException) { throw ImageCodec.Invalid("UTF-16"); }
     }
@@ -30,7 +29,6 @@ internal static class ClipboardFormats
     {
         var end = Array.IndexOf(raw, (byte)0);
         if (end < 0) end = raw.Length;
-        if (raw.AsSpan(end).IndexOfAnyExcept((byte)0) >= 0) throw ImageCodec.Invalid("HTML termination");
         try { _ = Utf8.GetCharCount(raw, 0, end); }
         catch (DecoderFallbackException) { throw ImageCodec.Invalid("HTML UTF-8"); }
         Dictionary<string, int> offsets = new(StringComparer.OrdinalIgnoreCase);
@@ -86,7 +84,7 @@ internal static class ClipboardFormats
             if (end < 0 || end - pos > 65534) throw ImageCodec.Invalid("DROPFILES path length");
             if (end == pos)
             {
-                if (files.Count == 0 || raw.AsSpan(pos).IndexOfAnyExcept((byte)0) >= 0) throw ImageCodec.Invalid("DROPFILES terminators");
+                if (files.Count == 0) throw ImageCodec.Invalid("DROPFILES terminators");
                 return files;
             }
             if (files.Count == limit) throw ImageCodec.TooLarge();

@@ -1,9 +1,6 @@
 using System.Buffers.Binary;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace AgentClip;
 
@@ -55,18 +52,9 @@ internal static class ImageCodec
     {
         lock (DecodeGate)
         {
-            var frame = Decode(bytes, p);
-            // WIC can defer decompression. Force it now, in bounded strips.
-            var stride = checked(frame.PixelWidth * 4);
-            var lines = Math.Clamp(1024 * 1024 / stride, 1, frame.PixelHeight);
-            byte[] rows = new byte[stride * lines];
-            CodecCall(() =>
-            {
-                for (int y = 0; y < frame.PixelHeight; y += lines)
-                    frame.CopyPixels(new Int32Rect(0, y, frame.PixelWidth, Math.Min(lines, frame.PixelHeight - y)), rows, stride, 0);
-                return 0;
-            });
-            return (frame.PixelWidth, frame.PixelHeight);
+            var frame = PreparePng(bytes, p);
+            frame.Copy(frame.Width, frame.Height, Span<byte>.Empty);
+            return (frame.Width, frame.Height);
         }
     }
 
@@ -81,14 +69,17 @@ internal static class ImageCodec
     {
         lock (DecodeGate)
         {
-            var frame = Decode(png, p);
-            var side = Math.Min(p.MaxThumbnailSide, Math.Max(frame.PixelWidth, frame.PixelHeight));
+            var frame = PreparePng(png, p);
+            int longest = Math.Max(frame.Width, frame.Height);
+            var side = Math.Min(p.MaxThumbnailSide, longest);
             while (side >= 1)
             {
-                double scale = Math.Min(1, side / (double)Math.Max(frame.PixelWidth, frame.PixelHeight));
-                BitmapSource thumbnail = scale == 1 ? frame : new TransformedBitmap(frame, new ScaleTransform(scale, scale));
-                var maxEncoded = checked(thumbnail.PixelWidth * thumbnail.PixelHeight * 8 + 65536);
-                var bytes = Encode(thumbnail, maxEncoded);
+                double scale = side / (double)longest;
+                int width = Math.Max(1, (int)Math.Round(frame.Width * scale));
+                int height = Math.Max(1, (int)Math.Round(frame.Height * scale));
+                var pixels = new byte[checked(width * height * 4)];
+                frame.Copy(width, height, pixels);
+                var bytes = Encode(pixels, width, height, checked(pixels.Length * 2 + 65536));
                 if (bytes.Length <= p.MaxThumbnailBytes) return bytes;
                 side /= 2;
             }
@@ -100,14 +91,13 @@ internal static class ImageCodec
     {
         lock (DecodeGate)
         {
-            var frame = Decode(png, p);
-            int stride = checked(frame.PixelWidth * 4);
-            int pixels = checked(stride * frame.PixelHeight);
+            var frame = PreparePng(png, p);
+            int pixels = checked(frame.Width * 4 * frame.Height);
             var result = new byte[checked(124 + pixels)];
             void U32(int offset, uint n) => BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset), n);
             U32(0, 124);
-            U32(4, (uint)frame.PixelWidth);
-            BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(8), -frame.PixelHeight);
+            U32(4, (uint)frame.Width);
+            BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(8), -frame.Height);
             result[12] = 1;
             result[14] = 32;
             U32(16, 3); // BI_BITFIELDS
@@ -118,7 +108,7 @@ internal static class ImageCodec
             U32(52, 0xff000000);
             U32(56, 0x73524742); // LCS_sRGB
             U32(108, 4); // LCS_GM_IMAGES
-            CodecCall(() => { frame.CopyPixels(Int32Rect.Empty, result, stride, 124); return 0; });
+            frame.Copy(frame.Width, frame.Height, result.AsSpan(124));
             return result;
         }
     }
@@ -174,14 +164,13 @@ internal static class ImageCodec
                     pixels[target + 3] = alpha ? dib[source + 3] : (byte)255;
                 }
             }
-            var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
-            var encoded = Encode(bitmap, (int)encodedBound);
+            var encoded = Encode(pixels, width, height, (int)encodedBound);
             if (encoded.Length > p.MaxNativeBytes) throw TooLarge();
             return (encoded, width, height);
         }
     }
 
-    private static BitmapSource Decode(byte[] bytes, Policy p) => CodecCall(() =>
+    private static PngFrame PreparePng(byte[] bytes, Policy p)
     {
         // Strip ancillary metadata for the decoder. In particular compressed
         // profiles/text are never inflated. The stored original is untouched.
@@ -189,14 +178,18 @@ internal static class ImageCodec
         CheckWorking(bytes.LongLength * 2 + footprint.SourceBytes * 2 + Math.Min(footprint.BgraBytes, 1 << 20), p);
         using var safe = new MemoryStream(bytes.Length);
         ScanPng(bytes, p, safe, allowPadding: false);
-        safe.Position = 0;
-        var decoder = new PngBitmapDecoder(safe, BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-        var frame = decoder.Frames[0];
-        CheckDimensions(frame.PixelWidth, frame.PixelHeight, p);
-        BitmapSource image = frame.Format == PixelFormats.Bgra32 ? frame : new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
-        image.Freeze();
-        return image;
-    });
+        return new PngFrame(safe.GetBuffer(), checked((int)safe.Length),
+            BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16)), BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20)));
+    }
+
+    private sealed record PngFrame(byte[] Bytes, int Length, int Width, int Height)
+    {
+        public unsafe void Copy(int targetWidth, int targetHeight, Span<byte> output)
+        {
+            fixed (byte* source = Bytes, target = output)
+                CheckCodec(DecodePng(source, Length, Width, Height, targetWidth, targetHeight, target, output.Length));
+        }
+    }
 
     private static int ScanPng(byte[] bytes, Policy p, Stream? safe, bool allowPadding)
     {
@@ -236,7 +229,7 @@ internal static class ImageCodec
             if (type.SequenceEqual("IDAT"u8)) hasData = true;
             if (type.SequenceEqual("IEND"u8))
             {
-                if (!hasData || length != 0 || (end != bytes.Length && (!allowPadding || input[end..].IndexOfAnyExcept((byte)0) >= 0))) throw Invalid("PNG ending");
+                if (!hasData || length != 0 || (end != bytes.Length && !allowPadding)) throw Invalid("PNG ending");
                 return end;
             }
             offset = end;
@@ -251,35 +244,31 @@ internal static class ImageCodec
         if (pixels > p.MaxPixels || pixels > p.MaxDecodedBytes / 4 || pixels > (int.MaxValue - 124) / 4) throw TooLarge();
     }
 
-    private static byte[] Encode(BitmapSource source, int limit) => CodecCall(() =>
-    {
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(source));
-        using var stream = new LimitedStream(limit);
-        try { encoder.Save(stream); }
-        catch (Exception) when (stream.Exceeded) { throw TooLarge(); }
-        return stream.ToArray();
-    });
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("agentclip-wic.dll", EntryPoint = "ac_decode_png", ExactSpelling = true)]
+    private static extern unsafe int DecodePng(byte* png, int length, int width, int height,
+        int targetWidth, int targetHeight, byte* output, int capacity);
 
-    private sealed class LimitedStream(int limit) : MemoryStream
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+    [DllImport("agentclip-wic.dll", EntryPoint = "ac_encode_png", ExactSpelling = true)]
+    private static extern unsafe int EncodePng(byte* pixels, int length, int width, int height,
+        byte* output, int capacity, out int written);
+
+    private static unsafe byte[] Encode(byte[] pixels, int width, int height, int limit)
     {
-        internal bool Exceeded { get; private set; }
-        private void Reserve(long end)
-        {
-            if (end > limit) { Exceeded = true; throw TooLarge(); }
-            if (end > Capacity) Capacity = (int)Math.Min(limit, Math.Max(end, Math.Max(256, Capacity * 2L)));
-        }
-        public override void Write(byte[] buffer, int offset, int count) { Reserve(Position + count); base.Write(buffer, offset, count); }
-        public override void Write(ReadOnlySpan<byte> buffer) { Reserve(Position + buffer.Length); base.Write(buffer); }
-        public override void WriteByte(byte value) { Reserve(Position + 1); base.WriteByte(value); }
-        public override void SetLength(long value) { Reserve(value); base.SetLength(value); }
+        byte[] buffer = new byte[limit];
+        int written;
+        fixed (byte* source = pixels, target = buffer)
+            CheckCodec(EncodePng(source, pixels.Length, width, height, target, limit, out written));
+        if (written <= 0 || written > buffer.Length) throw Invalid("PNG encoder output");
+        return buffer[..written];
     }
 
-    private static T CodecCall<T>(Func<T> operation)
+    private static void CheckCodec(int hr)
     {
-        try { return operation(); }
-        catch (Exception ex) when (ex is FileFormatException or ArgumentException or NotSupportedException or COMException or InvalidOperationException or IOException)
-        { throw Invalid("image"); }
+        if (hr >= 0) return;
+        if ((uint)hr is 0x8007000e or 0x80030070 or 0x88982f71) throw TooLarge();
+        throw Invalid("image");
     }
 
     private static uint[] BuildCrcTable()

@@ -12,6 +12,8 @@ $repo = Split-Path $PSScriptRoot -Parent
 $assets = Get-Content -Raw -LiteralPath (Join-Path $project 'obj/project.assets.json') | ConvertFrom-Json -AsHashtable
 $deps = Get-Content -Raw -LiteralPath (Join-Path $publish 'agentclip.deps.json') | ConvertFrom-Json -AsHashtable
 $target = $deps.targets[$deps.runtimeTarget.name]
+$properties = ([xml](Get-Content -Raw -LiteralPath (Join-Path $project 'AgentClip.csproj'))).Project.PropertyGroup
+$linked = Join-Path $project "obj/Release/$($properties.TargetFramework)/$($properties.RuntimeIdentifier)/linked"
 $locks = Get-Content -Raw -LiteralPath (Join-Path $project 'packages.lock.json') | ConvertFrom-Json -AsHashtable
 $resolvedLock = @{}
 foreach ($framework in $locks.dependencies.Values) {
@@ -120,7 +122,7 @@ foreach ($key in $keys) {
     if ($pack) { $properties.Add((Property 'agentclipboard:windows-file-licenses' 'See the native file components and BINARY-INVENTORY.json for Microsoft binary exceptions.')) }
     if (!$target.Contains($key)) {
         $component.scope='excluded'
-        $properties.Add((Property 'agentclipboard:usage' 'Build reference. The self-contained runtime supplies this assembly.'))
+        $properties.Add((Property 'agentclipboard:usage' 'Build input. No runtime component under this package name appears in the published dependency manifest.'))
     }
     if ($properties.Count) { $component.properties=$properties.ToArray() }
     $entries.Add($component)
@@ -190,7 +192,8 @@ $codeFiles=Get-ChildItem -LiteralPath $publish -Recurse -File |
 foreach ($file in $codeFiles) {
     $relative=[IO.Path]::GetRelativePath($publish,$file.FullName).Replace('\','/')
     $digest=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($relative -in 'agentclip.dll','agentclip.exe','agentclip.deps.json','agentclip.runtimeconfig.json','agentclip.pdb') {
+    $originalDigest=$null
+    if ($relative -in 'agentclip.dll','agentclip.exe','agentclip-wic.dll','agentclip-launcher.exe','agentclip.deps.json','agentclip.runtimeconfig.json','agentclip.pdb') {
         $owner=$appRef
     } else {
         $owner=$null
@@ -200,7 +203,20 @@ foreach ($file in $codeFiles) {
                 break
             }
         }
-        if (!$owner) { throw "Published file has no matching locked upstream bytes: $relative" }
+        if (!$owner) {
+            # ILLink rewrites managed assemblies. Match the exact linker output to the published
+            # file and require a unique locked upstream assembly with the same identity.
+            $linkedFile=Join-Path $linked $relative
+            if (!(Test-Path -LiteralPath $linkedFile -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $linkedFile).Hash -ne $digest) { throw "Unmapped published binary: $relative" }
+            $identity=[Reflection.AssemblyName]::GetAssemblyName($linkedFile).FullName
+            $origins=@($partsByFile[$relative] | Where-Object {
+                [Reflection.AssemblyName]::GetAssemblyName($_.original).FullName -ceq $identity
+            })
+            if ($origins.Count -ne 1) { throw "Ambiguous linker input for $relative" }
+            $owner=$origins[0].owner
+            $originalDigest=(Get-FileHash -LiteralPath $origins[0].original).Hash.ToLowerInvariant()
+        }
     }
     $license=$ids[$owner].license
     $version=$file.VersionInfo.FileVersion
@@ -213,6 +229,7 @@ foreach ($file in $codeFiles) {
         $null=$relations[$owner].Add($fileRef)
     }
     $row=[ordered]@{path=$relative;sha256=$digest;bytes=$file.Length;component=$ids[$owner].name;version=$ids[$owner].version;license=$license}
+    if ($originalDigest) { $row.transformation='ILLink'; $row.upstream_sha256=$originalDigest }
     if ($version) { $row.fileVersion=$version }
     if ($relative -eq 'e_sqlite3.dll') { $row.embeddedEngine=[ordered]@{version=$engineVersion;sourceId=$sourceId;license='LicenseRef-SQLite-Public-Domain'} }
     $binaries.Add($row)

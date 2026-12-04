@@ -97,7 +97,14 @@ def run(exe, folder, report):
         check(status["clipboard_available"] and seq() == observed, "status leaves clipboard sequence untouched")
         rc, _, errors = Process([*args, "doctor", "--json"], env=env).result()
         check(rc == 0 and not errors and seq() == observed, "doctor leaves clipboard sequence untouched")
-        save("original", expect_kind="text")
+        check("source" not in save("original", expect_kind="text"), "source owner metadata is off by default")
+        (vault / "config.json").write_text(json.dumps({"version":1, "record_source_app":True}), encoding="utf-8")
+        origin = save("owner_check").get("source", {})
+        check(origin.get("app","").lower().startswith("python") and set(origin)=={"app","window_class"},
+              "opt-in capture identifies the owning process and window class")
+        check(call("clip_read",{"ref":"owner_check"})["source"] == origin and stage("owner_check")["source"] == origin,
+              "persisted owner metadata reaches read and stage receipts")
+        (vault / "config.json").unlink()
         witness.publish([(13, text("changed"))])
         staged = stage("original")
         check(witness.edit_paste() == source_text, "real WM_PASTE native edit after writer exit, Unicode CRLF spaces")
@@ -124,9 +131,10 @@ def run(exe, folder, report):
         with witness.opened():
             call("clip_save", {}, "clipboard_busy")
         check(True, "clipboard contention distinguished from no-change")
-        witness.publish([(13, b"A\0\0\0B\0\0\0")])
-        call("clip_save", {}, "invalid_format")
-        check(True, "embedded NUL rejected")
+        witness.publish([(13, text("A") + b"\xff\xeeB")])
+        save("padded_text")
+        stage("padded_text")
+        check(witness.edit_paste() == "A", "Unicode stops at its aligned terminator before nonzero allocation slack")
         witness.publish([("Fixture Unhandled", b"unrecognized")])
         call("clip_save", {}, "unsupported_format")
         check(True, "unknown-only rejected")
@@ -158,7 +166,7 @@ def run(exe, folder, report):
         check(witness.read("CanUploadToCloudClipboard")[:4] == b"\0"*4, "independent cloud-only source allowed and re-staged restricted")
 
         html = make_html("雪🎨 &amp; α")
-        witness.publish([("HTML Format", html+b"\0"), (13, text(source_text))])
+        witness.publish([("HTML Format", html+b"\0\xff\xfe"), (13, text(source_text))])
         save("rich")
         stage("rich")
         check(witness.read("HTML Format").rstrip(b"\0") == html and witness.edit_paste() == source_text, "UTF-8 HTML exact bytes and plain-text companion")
@@ -219,7 +227,7 @@ def run(exe, folder, report):
         for idx, p in enumerate((a, b)):
             p.parent.mkdir()
             p.write_bytes(bytes([20+idx])*13)
-        witness.publish([(15, files([b,a])), ("Preferred DropEffect", struct.pack("<I",2))])
+        witness.publish([(15, files([b,a])+b"\x81\xf1\x03"), ("Preferred DropEffect", struct.pack("<I",2))])
         save("meshes")
         witness.publish([(13, text("unrelated"))])
         stage("meshes")

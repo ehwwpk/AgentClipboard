@@ -100,7 +100,9 @@ try {
     if ($modelInfo.remote_model -or $modelInfo.remote_host) { throw 'Choose a model stored locally for inference.' }
     if ('tools' -notin $modelInfo.capabilities) { throw "Model '$Model' does not advertise tool calling." }
 
-    $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'agentclipboard.mcp.json') | ConvertFrom-Json
+    $descriptor = Join-Path $PSScriptRoot 'agentclipboard.mcp.json'
+    if ((Split-Path $PSScriptRoot -Leaf) -eq 'bin') { $descriptor = Join-Path (Split-Path $PSScriptRoot) 'clients\agentclipboard.mcp.json' }
+    $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $descriptor | ConvertFrom-Json
     $definition = $manifest.mcpServers.agentclipboard
     $arguments = @($definition.args)
     if ($Workspace) {

@@ -2,7 +2,10 @@
 param([string]$ZipPath, [string]$EvidenceDirectory, [string]$ExtractionDirectory)
 $ErrorActionPreference='Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-if (!$ZipPath) { $ZipPath=Join-Path $repo 'artifacts\AgentClipboard-1.0.0-win-x64.zip' }
+if (!$ZipPath) {
+    $version = ([xml](Get-Content -Raw (Join-Path $repo 'src\AgentClip\AgentClip.csproj'))).Project.PropertyGroup.Version
+    $ZipPath=Join-Path $repo "artifacts\AgentClipboard-$version-win-x64.zip"
+}
 if (!$EvidenceDirectory) { $EvidenceDirectory=Join-Path $repo 'evidence' }
 $zip=(Resolve-Path -LiteralPath $ZipPath).Path
 $expected=((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]

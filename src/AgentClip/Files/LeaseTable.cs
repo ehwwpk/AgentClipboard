@@ -36,7 +36,7 @@ internal sealed class LeaseTable(Policy policy, Vault vault)
     {
         Vault.Guard(() =>
         {
-            var json = JsonSerializer.SerializeToUtf8Bytes(data.Files.Select(f => f.Name).ToArray());
+            var json = JsonSerializer.SerializeToUtf8Bytes(data.Files.Select(f => f.Name).ToArray(), ClipJson.Default.StringArray);
             byte[] wrapped;
             try { wrapped = ProtectedData.Protect(json, Purpose, DataProtectionScope.CurrentUser); }
             finally { CryptographicOperations.ZeroMemory(json); }
@@ -148,7 +148,7 @@ internal sealed class LeaseTable(Policy policy, Vault vault)
         {
             // Use the v1 format's hard limit, so a lower current policy can
             // still reclaim materializations made under an earlier configuration.
-            var names = JsonSerializer.Deserialize<string[]>(clear) ?? throw FileManager.Corrupt();
+            var names = JsonSerializer.Deserialize(clear, ClipJson.Default.StringArray) ?? throw FileManager.Corrupt();
             if (names.Length is 0 or > 64) throw FileManager.Corrupt();
             foreach (var name in names)
             {

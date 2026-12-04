@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <AgentClipNativeRoot>$(MSBuildThisFileDirectory)</AgentClipNativeRoot>
+    <AgentClipNativeOut>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)native\$(Configuration)</AgentClipNativeOut>
+  </PropertyGroup>
+  <Target Name="BuildAgentClipNative" BeforeTargets="PrepareForBuild"
+          Inputs="$(AgentClipNativeRoot)wic.cpp;$(AgentClipNativeRoot)launcher.cpp;$(AgentClipNativeRoot)..\..\scripts\build-native.ps1"
+          Outputs="$(AgentClipNativeOut)\agentclip-wic.dll;$(AgentClipNativeOut)\agentclip-launcher.exe">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(AgentClipNativeRoot)..\..\scripts\build-native.ps1&quot; -OutputDirectory &quot;$(AgentClipNativeOut)&quot;"/>
+  </Target>
+  <ItemGroup>
+    <None Include="$(AgentClipNativeOut)\agentclip-wic.dll" Link="agentclip-wic.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    <None Include="$(AgentClipNativeOut)\agentclip-launcher.exe" Link="agentclip-launcher.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(AssemblyName)' == 'agentclip'"/>
+  </ItemGroup>
+</Project>

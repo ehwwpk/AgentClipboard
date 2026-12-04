@@ -114,14 +114,15 @@ internal static class StorageChecks
             string original=(string)Save(v,"existing","original")["id"]!;
             Interrupt(folder,"write",() => {
                 byte[] utf8=Encoding.UTF8.GetBytes(Fixture),wide=Encoding.Unicode.GetBytes(Fixture);
-                var files=Directory.GetFiles(folder,"vault.sqlite3*");
-                bool privateJournal=files.Any(f=>f.EndsWith("-journal",StringComparison.Ordinal)) && files.All(f=>{
+                // Windows locks byte ranges in the shared-memory WAL index. Payload pages live in the DB and WAL.
+                var files=Directory.GetFiles(folder,"vault.sqlite3*").Where(f=>!f.EndsWith("-shm",StringComparison.Ordinal)).ToArray();
+                bool privateJournal=files.Any(f=>f.EndsWith("-wal",StringComparison.Ordinal)) && files.All(f=>{
                     using var stream=new FileStream(f,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
                     var bytes=new byte[stream.Length];
                     stream.ReadExactly(bytes);
                     return bytes.AsSpan().IndexOf(utf8)<0 && bytes.AsSpan().IndexOf(wide)<0;
                 });
-                Check("live SQLite journal and database exclude pending sentinel",privateJournal);
+                Check("live SQLite WAL and database exclude pending sentinel",privateJournal);
             });
             v=new Vault(Project(folder));
             Check("interrupted save preserves previous binding",(string?)v.Metadata("original")["id"]==original);

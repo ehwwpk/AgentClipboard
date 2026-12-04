@@ -18,7 +18,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
         if (native.IsValueCreated) native.Value.Dispose();
     }
 
-    public async Task<Reply> Call(string name, JsonObject input, CancellationToken ct)
+    public async Task<Reply> Call(string name, JsonObject input, CancellationToken ct, bool lite = false)
     {
         if (Interlocked.Increment(ref activeCalls) > 24)
         {
@@ -30,6 +30,20 @@ internal sealed class ClipService(Policy policy) : IDisposable
         {
             ct.ThrowIfCancellationRequested();
             var a = new Arguments(input);
+            if (lite)
+            {
+                switch (name)
+                {
+                    case "clip_save":
+                        a.Only("slot");
+                        a.Required("slot",64);
+                        input["replace"] = true;
+                        break;
+                    case "clip_stage": a.Only("ref"); break;
+                    case "clip_list": a.Only("cursor"); break;
+                    default: throw ClipError.Argument("The lite profile offers clip_save, clip_stage and clip_list.", "name");
+                }
+            }
             if (name is "clip_save" or "clip_stage" ||
                 name == "clip_read" && a.String("view") is "text" or "files" or "thumbnail" ||
                 name == "clip_list" && a.Has("query"))
@@ -45,7 +59,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
                 "clip_list" => new(List(a)),
                 "clip_drop" => new(Drop(a)),
                 "clip_status" => new(Status(a)),
-                _ => throw ClipError.Argument("Unknown tool. Use one of the six tools returned by tools/list.")
+                _ => throw ClipError.Argument("Unknown tool name. Select a tool returned by tools/list.", "name")
             };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -80,26 +94,30 @@ internal sealed class ClipService(Policy policy) : IDisposable
     private async Task<JsonObject> Save(Arguments a, CancellationToken ct)
     {
         a.Only("slot","text","image_path","files","from_id","after_sequence","wait_ms","expect_kind",
-            "require_all_supported","file_mode","if_current","request_id");
-        int sources = new[] { "text","image_path","files","from_id" }.Count(a.Has);
-        if (sources > 1) throw ClipError.Argument("Choose one source or omit source fields to capture the clipboard.");
-        if (sources != 0) a.Without("after_sequence","wait_ms","expect_kind","require_all_supported");
-        if (!a.Has("after_sequence")) a.Without("wait_ms");
-        if (sources != 0 && !a.Has("files")) a.Without("file_mode");
+            "require_all_supported","file_mode","if_current","replace","request_id");
+        var sources = ToolCatalog.SaveSources.Where(a.Has).ToArray();
+        if (sources.Length > 1) throw ClipError.Argument($"{sources[1]} cannot be combined with {sources[0]}. Supply one source.", sources[1]);
+        if (sources.Length != 0) a.Without($"requires a clipboard capture and cannot be used with {sources[0]}", "after_sequence","wait_ms","expect_kind","require_all_supported");
+        if (!a.Has("after_sequence")) a.Without("requires after_sequence", "wait_ms");
+        if (sources.Length != 0 && !a.Has("files")) a.Without("requires files or a clipboard file drop", "file_mode");
         string? slot = a.String("slot",64) is string label ? Names.Slot(label) : null;
-        string? current = a.String("if_current",41) is string guard ? Names.Id(guard) : null;
-        if (current != null && slot == null) throw ClipError.Argument("if_current requires a slot.");
-        string? from = a.String("from_id",41) is string id ? Names.Id(id) : null;
+        string? current = a.String("if_current",41) is string guard ? Names.Id(guard, "if_current") : null;
+        if (slot == null) a.Without("requires slot", "if_current");
+        bool replace = a.Bool("replace");
+        if (replace && slot == null) throw ClipError.Argument("replace:true requires slot.", "replace");
+        if (replace && current != null) throw ClipError.Argument("Use either replace:true or if_current.", "replace");
+        string? from = a.String("from_id",41) is string id ? Names.Id(id, "from_id") : null;
         string? request = a.String("request_id",128);
         if (request is { Length: 0 } || request?.Any(char.IsControl) == true)
-            throw ClipError.Argument("Use a nonempty request_id of at most 128 characters without control characters.");
+            throw ClipError.Argument("request_id must be nonempty and contain no control characters.", "request_id");
         string canonical = request == null ? "" : a.Canonical();
         async Task<JsonObject> Execute()
         {
             if (request != null && vault.Value.Replay(request, canonical) is { } replay) return replay;
+            if (slot != null && !replace) vault.Value.CheckSlot(slot, current, from);
             ClipData? data = null;
             var fileMode = a.Choice("file_mode","reference","snapshot") ?? "reference";
-            if (sources == 0)
+            if (sources.Length == 0)
             {
                 data = await native.Value.CaptureAsync(a.String("after_sequence"), a.Int("wait_ms",750,0,5000),
                     a.Choice("expect_kind","text","html","image","files"),a.Bool("require_all_supported"),ct);
@@ -108,22 +126,22 @@ internal sealed class ClipService(Policy policy) : IDisposable
                     data.Files = Files.PrepareFiles(data.Files.Select(f => f.Path!), fileMode, false, ct);
                     data.FileMode = fileMode;
                 }
-                else if (a.Has("file_mode")) throw ClipError.Argument("file_mode requires file content.");
+                else if (a.Has("file_mode")) throw ClipError.Argument("file_mode requires a clipboard file drop.", "file_mode");
             }
             else if (a.Has("text"))
             {
                 string raw = a.Required("text",Policy.MaxTextInput);
                 int count;
                 try { count = new UTF8Encoding(false,true).GetByteCount(raw); }
-                catch (EncoderFallbackException) { throw ClipError.Argument("Text contains an invalid Unicode scalar."); }
+                catch (EncoderFallbackException) { throw ClipError.Argument("text contains an invalid Unicode scalar.", "text"); }
                 if (raw.Contains('\0') || count > Policy.MaxTextInput)
-                    throw ClipError.Argument("Direct text must be valid Unicode without NUL and at most 1 MiB UTF-8.");
+                    throw ClipError.Argument("text must be valid Unicode without NUL and at most 1 MiB UTF-8.", "text");
                 data = new() { Text = raw.Replace("\r\n","\n").Replace('\r','\n').Replace("\n","\r\n") };
             }
             else if (a.Has("files"))
             {
                 var paths = a.Strings("files", policy.MaxFiles)!;
-                if (paths.Count == 0) throw ClipError.Argument("Provide at least one file.");
+                if (paths.Count == 0) throw ClipError.Argument("files must contain at least one path.", "files");
                 data = new() { Files = Files.PrepareFiles(paths, fileMode, true, ct), FileMode = fileMode };
             }
             else if (a.Has("image_path"))
@@ -133,7 +151,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
                 data = new() { Png=png, Width=size.Width, Height=size.Height };
             }
             ct.ThrowIfCancellationRequested();
-            return vault.Value.Save(data, from, slot, current, request, canonical, ct);
+            return vault.Value.Save(data, from, slot, current, request, canonical, ct, replace);
         }
         if (request == null) return await Execute();
         // A named mutex has an owning thread. Keep acquisition/release on that thread, including on abandonment.
@@ -163,6 +181,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
         if (handoff != null) data.Files = handoff.Files;
         var receipt = await native.Value.StageAsync(data,kind,guard,ct);
         receipt["id"] = id;
+        if (data.Source != null) receipt["source"] = data.Source.DeepClone();
         if (handoff?.ValidUntil != null) receipt["files_valid_until"] = handoff.ValidUntil;
         return receipt;
     }
@@ -173,18 +192,18 @@ internal sealed class ClipService(Policy policy) : IDisposable
         a.Only("prefix","kind","scope","query","limit","cursor");
         var prefix = a.String("prefix",64);
         if (prefix != null && prefix.Any(c=> !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')))
-            throw ClipError.Argument("Use an ASCII slot prefix.");
+            throw ClipError.Argument("prefix accepts ASCII letters, digits, dots, underscores and hyphens.", "prefix");
         return vault.Value.List(prefix?.ToLowerInvariant(),a.Choice("kind","files","image","html","text"),
             a.Choice("scope","named","history","all")??"named",a.String("query",256),a.Int("limit",20,1,100),a.String("cursor",1024));
     }
     private JsonObject Drop(Arguments a)
     {
-        a.Only("ref","if_current");
+        a.Only("ref","if_current","purge");
         var reference = Names.Reference(a.Required("ref",64));
-        string? guard = a.String("if_current",41) is string current ? Names.Id(current) : null;
+        string? guard = a.String("if_current",41) is string current ? Names.Id(current,"if_current") : null;
         if (guard != null && reference.StartsWith("clip_",StringComparison.Ordinal))
-            throw ClipError.Argument("if_current applies only when removing a slot.");
-        return vault.Value.Drop(reference,guard);
+            throw ClipError.Argument("if_current requires a slot name in ref.", "if_current");
+        return vault.Value.Drop(reference,guard,a.Bool("purge"));
     }
 
     private Reply Read(Arguments a)
@@ -192,8 +211,8 @@ internal sealed class ClipService(Policy policy) : IDisposable
         a.Only("ref","view","limit","offset","full_paths");
         var reference = Names.Reference(a.Required("ref",64));
         string view = a.Choice("view","metadata","text","files","thumbnail") ?? "metadata";
-        if (view != "text") a.Without("offset","limit");
-        if (view != "files") a.Without("full_paths");
+        if (view != "text") a.Without("requires view='text'", "offset","limit");
+        if (view != "files") a.Without("requires view='files'", "full_paths");
         var result = vault.Value.Metadata(reference);
         if (view == "metadata") return new(result);
         string id = (string)result["id"]!;
@@ -208,7 +227,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
         }
         if (view == "files" && data.Files.Count != 0)
         {
-            if (paths && data.FileMode != "reference") throw ClipError.Argument("full_paths applies only to reference clips.");
+            if (paths && data.FileMode != "reference") throw ClipError.Argument("full_paths:true requires a reference file clip.", "full_paths");
             result["format"]="CF_HDROP"; result["file_mode"]=data.FileMode;
             result["files"]=JsonWire.Strings(data.Files.Select(f => paths ? f.Path! : f.Name));
             return new(result);
@@ -223,7 +242,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
                 { page.Append(rune.ToString()); used += rune.Utf8SequenceLength; scalars++; }
                 total++;
             }
-            if (offset > total) throw ClipError.Argument("The offset exceeds the text length in Unicode scalars.");
+            if (offset > total) throw ClipError.Argument("offset exceeds the text length in Unicode scalars.", "offset");
             result["format"]="CF_UNICODETEXT"; result["text"]=page.ToString(); result["offset"]=offset;
             result["total"]=total; result["truncated"]=offset+scalars<total;
             if (offset+scalars<total) result["next_offset"]=offset+scalars;

@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
+import tomllib
 
 TESTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TESTS / "interop"))
@@ -15,7 +16,7 @@ from fixture import Clipboard, Process, digest, private_desktop, report
 from wire import Pipe
 
 
-def run(installer, archive, public_script, claude=None, endpoint=None, model=None):
+def run(installer, archive, public_script, claude=None, endpoint=None, model=None, previous_installer=None, previous_archive=None):
     private_desktop()
     with tempfile.TemporaryDirectory(prefix="AgentClip installer ") as tmp:
         root = Path(tmp)
@@ -44,6 +45,22 @@ def run(installer, archive, public_script, claude=None, endpoint=None, model=Non
             if key.upper() in ("PATH", "PSMODULEPATH"):
                 del env[key]
         env["Path"] = str(system)
+        base = root / "Install with spaces"
+        upgrade_clip = None
+        if previous_installer:
+            legacy = [ps,"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",previous_installer,
+                      "-Archive",previous_archive,"-InstallRoot",base,"-Workspace","interop",
+                      "-DataDirectory",root/"private vault","-NoPath"]
+            code, out, err = Process(legacy,env=env).result(timeout=180)
+            if code:
+                raise RuntimeError(f"Previous installer failed: {out[-500:]} {err[-500:]}")
+            old_exe = base / "1.0.0" / "agentclip.exe"
+            old_binding = tomllib.loads((profile/"config.toml").read_text())["mcp_servers"]["agentclipboard"]
+            assert old_binding["command"] == str(old_exe)
+            code, out, _ = Process([old_exe,"call","clip_save",*old_binding["args"][1:]],
+                                   json.dumps({"slot":"upgrade_check","text":"before upgrade"}).encode(),env).result()
+            assert code == 0
+            upgrade_clip = json.loads(out)["id"]
         cmd = [ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
                Path(__file__).with_name("install-check.ps1"), "-Root", root, "-Installer", installer,
                "-Archive", archive]
@@ -54,6 +71,9 @@ def run(installer, archive, public_script, claude=None, endpoint=None, model=Non
                 raise RuntimeError(f"Windows PowerShell exited {code}\n{out[-1200:]}\n{err[-1800:]}")
         receipt = json.loads((root / "result.json").read_text(encoding="utf-8-sig"))
         exe, codex = Path(receipt.pop("exe")), Path(receipt.pop("codex"))
+        if upgrade_clip:
+            assert exe == base/"bin"/"agentclip.exe"
+            assert (base/"bin"/"current.txt").read_text() == receipt["version"]
         descriptor = Path(receipt.pop("descriptor"))
         definition = json.loads(descriptor.read_text(encoding="utf-8"))["mcpServers"]["agentclipboard"]
         assert definition["command"] == str(exe) and definition["args"] == [
@@ -97,6 +117,10 @@ def run(installer, archive, public_script, claude=None, endpoint=None, model=Non
                 assert result["ok"], result.get("code")
                 return result
             assert codex_call("clip_status", {})["workspace"] == "interop"
+            if upgrade_clip:
+                data = codex_call("clip_read", {"ref":"upgrade_check","view":"text"})
+                assert data["id"] == upgrade_clip and data["text"] == "before upgrade"
+                receipt["upgrade_from_1_0_0_preserved_slot_and_clients"] = True
             receipt["codex_verified_workspace"] = "interop"
             if endpoint:
                 assert codex_call("clip_read", {"ref": "model_check", "view": "text"})["text"] == "Copper 17"
@@ -114,7 +138,7 @@ def run(installer, archive, public_script, claude=None, endpoint=None, model=Non
             recipient.close()
         receipt["downloaded_install_native_text_paste"] = True
         receipt["executable_sha256"] = digest(exe)
-        receipt["managed_sha256"] = digest(exe.with_suffix(".dll"))
+        receipt["managed_sha256"] = digest(exe.parent.parent / receipt["version"] / "agentclip.dll")
         return receipt
 
 
@@ -127,6 +151,12 @@ if __name__ == "__main__":
     args.add_argument("--ollama-endpoint")
     args.add_argument("--model", default="qwen3:0.6b")
     args.add_argument("--report", type=Path)
+    args.add_argument("--previous-installer", type=Path)
+    args.add_argument("--previous-archive", type=Path)
     options = args.parse_args()
+    if bool(options.previous_installer) != bool(options.previous_archive):
+        args.error("Provide both --previous-installer and --previous-archive.")
     report(run(options.installer.resolve(), options.archive.resolve(), options.public_script,
-               options.claude, options.ollama_endpoint, options.model), options.report)
+               options.claude, options.ollama_endpoint, options.model,
+               options.previous_installer.resolve() if options.previous_installer else None,
+               options.previous_archive.resolve() if options.previous_archive else None), options.report)

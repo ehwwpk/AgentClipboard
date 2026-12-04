@@ -38,10 +38,14 @@ def validate(root, schema_dir):
     checked("every shipped runtime file is inventoried exactly once", actual == set(by_path) and len(actual) == len(files))
     checked("all shipped runtime file SHA-256 hashes and sizes", all(
         sha(root / name) == row["sha256"] and (root / name).stat().st_size == row["bytes"] for name, row in by_path.items()))
-    checked("Windows file-specific license exceptions", all(by_path[name]["license"] == "LicenseRef-DotNet-Library"
-        for name in ("coreclr.dll", "Microsoft.DiaSymReader.Native.amd64.dll", "PresentationNative_cor3.dll",
-                     "vcruntime140_cor3.dll", "wpfgfx_cor3.dll")) and
-        by_path["D3DCompiler_47_cor3.dll"]["license"] == "LicenseRef-Windows-SDK")
+    checked("Windows file-specific license exceptions", by_path["coreclr.dll"]["license"] == "LicenseRef-DotNet-Library"
+            and all(by_path[name]["license"] == "LicenseRef-DotNet-Library"
+                    for name in ("Microsoft.DiaSymReader.Native.amd64.dll", "vcruntime140_cor3.dll") if name in by_path))
+    checked("native Windows imaging and stable launcher", {"agentclip-wic.dll", "agentclip-launcher.exe"} <= actual
+            and not {"PresentationCore.dll", "PresentationFramework.dll", "wpfgfx_cor3.dll"} & actual)
+    linked = [row for row in files if row.get("transformation") == "ILLink"]
+    checked("trimmed managed assemblies identify their upstream input", bool(linked) and all(
+        len(row["upstream_sha256"]) == 64 and row["upstream_sha256"] != row["sha256"] for row in linked))
     engine = by_path["e_sqlite3.dll"]["embeddedEngine"]
     native = ctypes.CDLL(str(root/"e_sqlite3.dll"))
     native.sqlite3_libversion.restype = native.sqlite3_sourceid.restype = ctypes.c_char_p
