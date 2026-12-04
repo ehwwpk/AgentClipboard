@@ -36,10 +36,21 @@ META = {"io.modelcontextprotocol/protocolVersion":MODERN,
         "io.modelcontextprotocol/clientCapabilities":{}}
 
 
+def token_level(process_handle):
+    access = win32security.OpenProcessToken(process_handle, win32con.TOKEN_QUERY)
+    try:
+        elevated = win32security.GetTokenInformation(access, win32security.TokenElevation)
+        level, _ = win32security.GetTokenInformation(access, win32security.TokenIntegrityLevel)
+        return {"elevated": bool(elevated), "integrity_rid": level.GetSubAuthority(level.GetSubAuthorityCount()-1)}
+    finally:
+        access.Close()
+
+
 class Contract:
-    def __init__(self, exe, base):
+    def __init__(self, exe, base, compare_host_token):
         self.exe = exe.resolve(strict=True)
         self.base = base
+        self.compare_host_token = compare_host_token
         self.vault = base / "private vault"
         self.argv = [str(self.exe),"serve","--workspace","contract-test","--data-dir",str(self.vault)]
         self.witness = Witness()
@@ -152,15 +163,15 @@ class Contract:
                                  if p.name().casefold() == self.exe.name.casefold())
                     process_handle=win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION,False,child.pid)
                     try:
-                        access=win32security.OpenProcessToken(process_handle,win32con.TOKEN_QUERY)
-                        try:
-                            elevated=win32security.GetTokenInformation(access,win32security.TokenElevation)
-                            level,_=win32security.GetTokenInformation(access,win32security.TokenIntegrityLevel)
-                            rid=level.GetSubAuthority(level.GetSubAuthorityCount()-1)
-                        finally: access.Close()
+                        token = token_level(process_handle)
                     finally: process_handle.Close()
-                    self.details["server_token"]={"elevated":bool(elevated),"integrity_rid":rid}
-                    self.check("packaged server runs with non-elevated standard user rights", elevated==0 and rid<=0x2000)
+                    self.details["server_token"] = token
+                    if self.compare_host_token:
+                        self.check("server inherits the CI host's elevation and integrity level",
+                                   token == token_level(win32api.GetCurrentProcess()))
+                    else:
+                        self.check("packaged server runs with non-elevated standard user rights",
+                                   not token["elevated"] and token["integrity_rid"] <= 0x2000)
                     runtime_modules={"coreclr.dll","hostfxr.dll","hostpolicy.dll"}
                     loaded={Path(m.path).name.lower():Path(m.path).resolve() for m in child.memory_maps()
                             if Path(m.path).name.lower() in runtime_modules}
@@ -214,7 +225,9 @@ class Contract:
                             receipt = await call("clip_stage",{"ref":ref})
                             assert receipt["state"]=="staged" and len(json.dumps(receipt))<1024
                             if ref=="mesh_files":
-                                assert self.witness.files()==selected
+                                delivered = self.witness.files()
+                                assert len(delivered) == len(selected) and all(actual.samefile(original)
+                                    for actual, original in zip(delivered, selected))
                             elif ref=="generation_prompt":
                                 assert self.witness.edit_paste()=="Unicode fixture 雪 🎨\r\n  "
                             else:
@@ -328,10 +341,12 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("exe",type=Path)
     p.add_argument("--report",type=Path)
+    p.add_argument("--compare-host-token",action="store_true",
+                   help="Check token inheritance on a CI host that runs elevated. Release checks require a standard user.")
     args=p.parse_args()
     private_desktop()
     with tempfile.TemporaryDirectory(prefix="AgentClip contract fixtures ") as temp:
-        c=Contract(args.exe,Path(temp))
+        c=Contract(args.exe,Path(temp).resolve(),args.compare_host_token)
         try:
             asyncio.run(c.run_sdk())
             c.run_wire()

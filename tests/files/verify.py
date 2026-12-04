@@ -320,7 +320,7 @@ def main():
     args = p.parse_args()
     require_private()
     with tempfile.TemporaryDirectory(prefix="AgentClip file checks ") as temp:
-        checks = Checks(args.exe, Path(temp))
+        checks = Checks(args.exe, Path(temp).resolve())
         try:
             report = checks.verify()
         finally:

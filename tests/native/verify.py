@@ -231,7 +231,10 @@ def run(exe, folder, report):
         save("meshes")
         witness.publish([(13, text("unrelated"))])
         stage("meshes")
-        check(witness.files() == [b, a], "DragQueryFileW order and same basenames")
+        received = witness.files()
+        check(len(received) == 2 and all(path.name == original.name and path.samefile(original)
+                                         for path, original in zip(received, (b, a))),
+              "DragQueryFileW order and same basenames")
         check(witness.read("Preferred DropEffect")[:4] == struct.pack("<I",1) and a.exists() and b.exists(), "cut source stages copy with originals retained")
         a.write_bytes(b"new byte values")
         stage("meshes")

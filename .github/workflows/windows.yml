@@ -33,7 +33,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/station.py -- python tests/native/verify.py --exe $program
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tests/station.py -- python tests/contract/verify.py $program
+          python tests/station.py -- python tests/contract/verify.py $program --compare-host-token
       - name: Check the CLI workspace hint and Ollama tool calls
         shell: pwsh
         run: |
