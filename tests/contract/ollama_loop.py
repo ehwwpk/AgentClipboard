@@ -68,7 +68,7 @@ class InferenceFixture(BaseHTTPRequestHandler):
 def verify(exe):
     source = (ROOT / "clients" / "ollama.ps1").read_bytes()
     setup = (ROOT / "install.ps1").read_text(encoding="utf-8")
-    assert re.search(r"raw\.githubusercontent\.com/ehwwpk/copy_anything/[0-9a-f]{40}/clients/ollama\.ps1'", setup)
+    assert re.search(r"raw\.githubusercontent\.com/ehwwpk/AgentClipboard/[0-9a-f]{40}/clients/ollama\.ps1'", setup)
     assert hashlib.sha256(source).hexdigest() in setup, "Refresh the adapter source revision and SHA-256."
     with tempfile.TemporaryDirectory(prefix="AgentClipboard adapter ") as work:
         directory = Path(work)

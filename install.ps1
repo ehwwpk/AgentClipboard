@@ -22,7 +22,7 @@ $ErrorActionPreference = 'Stop'
 $version = '1.0.0'
 $expectedHash = 'ea94ccb5eb6379790e1b0ced32cfc041e1dc7bf57fb2d0bc7e41e7f332dd2d27'
 $zipName = "AgentClipboard-$version-win-x64.zip"
-$releaseUrl = "https://github.com/ehwwpk/copy_anything/releases/download/v$version/$zipName"
+$releaseUrl = "https://github.com/ehwwpk/AgentClipboard/releases/download/v$version/$zipName"
 $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 if ($env:OS -ne 'Windows_NT' -or $architecture -ne 'AMD64') { throw 'This release requires Windows x64.' }
 
@@ -192,7 +192,7 @@ function Register-ClaudeDesktop {
 }
 
 function Install-OllamaClient {
-    $clientUrl = 'https://raw.githubusercontent.com/ehwwpk/copy_anything/3f45b271ad2b72146c882a00500daaf8e26bd169/clients/ollama.ps1'
+    $clientUrl = 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/3f45b271ad2b72146c882a00500daaf8e26bd169/clients/ollama.ps1'
     $sha = '5dd51835a07637007ae3eff0fcaa310272c5144f6cbd92674743106a12003cff'
     $file = Join-Path $clientDir 'agentclip-ollama.ps1'
     if (![IO.File]::Exists($file) -or (Get-Sha256 $file) -ne $sha) {

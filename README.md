@@ -7,10 +7,10 @@ Copy an item once and give it a name. Call `clip_save` immediately after Copy. W
 Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same six tools, slot names and workspace.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/copy_anything/dd2f2f70df40d5ad7f9e2c677a9b1e32e09228de/install.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/dd2f2f70df40d5ad7f9e2c677a9b1e32e09228de/install.ps1')))
 ```
 
-The command pins the installer to a specific source revision. It prints a result for each client. An existing AgentClipboard registration keeps its settings. New registrations inherit a recognized workspace and data directory, or start in `default`. Append `-Workspace capture-kingdom` to choose a workspace. [Review the pinned installer](https://github.com/ehwwpk/copy_anything/blob/dd2f2f70df40d5ad7f9e2c677a9b1e32e09228de/install.ps1) · [Download the ZIP and checksum](https://github.com/ehwwpk/copy_anything/releases/tag/v1.0.0)
+The command pins the installer to a specific source revision. It prints a result for each client. An existing AgentClipboard registration keeps its settings. New registrations inherit a recognized workspace and data directory, or start in `default`. Append `-Workspace capture-kingdom` to choose a workspace. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/dd2f2f70df40d5ad7f9e2c677a9b1e32e09228de/install.ps1) · [Download the ZIP and checksum](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.0.0)
 
 | Where you use it | First check |
 | --- | --- |
