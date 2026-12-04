@@ -349,6 +349,7 @@ $migrateClientPath = $false
 $manifestPath = Join-Path $clientDir 'agentclipboard.mcp.json'
 $installLock = [Threading.Mutex]::new($false,'Local\AgentClipboardUserSetup-v1')
 $locked = $false
+$workspaceSource = if ($PSBoundParameters.ContainsKey('Workspace')) { 'explicit' } else { 'default' }
 try {
     try { $locked = $installLock.WaitOne(60000) } catch [Threading.AbandonedMutexException] { $locked = $true }
     if (!$locked) { throw 'Another AgentClipboard setup is running. Rerun after it finishes.' }
@@ -393,6 +394,7 @@ try {
             $i = [Array]::IndexOf($known,'--workspace')
             if ($i -ge 0 -and $i+1 -lt $known.Count -and $known[$i+1] -match '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$') {
                 $Workspace = $known[$i+1]
+                $workspaceSource = 'inherited'
             }
         }
         if (!$PSBoundParameters.ContainsKey('DataDirectory')) {
@@ -446,6 +448,6 @@ try {
         }
     }
 } finally { if ($locked) { $installLock.ReleaseMutex() }; $installLock.Dispose() }
-[pscustomobject]@{Version=$version;Executable=$exe;Workspace=$Workspace;Codex=$targets.Codex;ClaudeCode=$targets.ClaudeCode;
+[pscustomobject]@{Version=$version;InstalledVersion=(& $exe --version);LiveConnection='unverified';Executable=$exe;Workspace=$Workspace;WorkspaceSource=$workspaceSource;Codex=$targets.Codex;ClaudeCode=$targets.ClaudeCode;
     ClaudeDesktop=$targets.ClaudeDesktop;Ollama=$targets.Ollama;McpConfig=$(if (!$NoRegister) { $manifestPath });UserPathAddedOrPresent=(!$NoPath)}
 if ($failures.Count) { throw ('Installed the CLI. Rerun setup for: ' + ($failures -join ', ')) }

@@ -12,6 +12,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
     private readonly Lazy<NativeClipboard> native = new(() => new NativeClipboard(policy));
     private FileManager Files => new(policy, vault.Value, native.Value);
     private readonly SemaphoreSlim payloadGate = new(1);
+    private readonly ApprovalSession approvals = new();
     private int activeCalls;
     public void Dispose()
     {
@@ -95,12 +96,14 @@ internal sealed class ClipService(Policy policy) : IDisposable
     private async Task<JsonObject> Save(Arguments a, CancellationToken ct)
     {
         a.Only("slot","text","image_path","files","from_id","after_sequence","wait_ms","expect_kind",
-            "require_all_supported","file_mode","if_current","replace","request_id");
+            "require_all_supported","file_mode","if_current","replace","request_id","approve_as");
         var sources = ToolCatalog.SaveSources.Where(a.Has).ToArray();
         if (sources.Length > 1) throw ClipError.Argument($"{sources[1]} cannot be combined with {sources[0]}. Supply one source.", sources[1]);
         if (sources.Length != 0) a.Without($"requires a clipboard capture and cannot be used with {sources[0]}", "after_sequence","wait_ms","expect_kind","require_all_supported");
         if (!a.Has("after_sequence")) a.Without("requires after_sequence", "wait_ms");
         if (sources.Length != 0 && !a.Has("files")) a.Without("requires files or a clipboard file drop", "file_mode");
+        string? approveAs = a.String("approve_as",64) is string alias ? Names.Slot(alias,"approve_as") : null;
+        if (!a.Has("files") && !a.Has("image_path")) a.Without("requires explicit files or image_path","approve_as");
         string? slot = a.String("slot",64) is string label ? Names.Slot(label) : null;
         string? current = a.String("if_current",41) is string guard ? Names.Id(guard, "if_current") : null;
         if (slot == null) a.Without("requires slot", "if_current");
@@ -117,6 +120,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
             if (request != null && vault.Value.Replay(request, canonical) is { } replay) return replay;
             if (slot != null && !replace) vault.Value.CheckSlot(slot, current, from);
             ClipData? data = null;
+            using var folders = FolderScope("import");
             var fileMode = a.Choice("file_mode","reference","snapshot") ?? "reference";
             if (sources.Length == 0)
             {
@@ -124,7 +128,7 @@ internal sealed class ClipService(Policy policy) : IDisposable
                     a.Choice("expect_kind","text","html","image","files"),a.Bool("require_all_supported"),ct);
                 if (data.Files.Count > 0)
                 {
-                    data.Files = Files.PrepareFiles(data.Files.Select(f => f.Path!), fileMode, false, ct);
+                    data.Files = Files.PrepareFiles(data.Files.Select(f => f.Path!), fileMode, false, ct,folders);
                     data.FileMode = fileMode;
                 }
                 else if (a.Has("file_mode")) throw ClipError.Argument("file_mode requires a clipboard file drop.", "file_mode");
@@ -143,11 +147,14 @@ internal sealed class ClipService(Policy policy) : IDisposable
             {
                 var paths = a.Strings("files", policy.MaxFiles)!;
                 if (paths.Count == 0) throw ClipError.Argument("files must contain at least one path.", "files");
-                data = new() { Files = Files.PrepareFiles(paths, fileMode, true, ct), FileMode = fileMode };
+                if (approveAs != null) folders.Approve(folders.ResolveImportApproval(paths),approveAs,ct);
+                data = new() { Files = Files.PrepareFiles(paths, fileMode, true, ct,folders,approveAs), FileMode = fileMode };
             }
             else if (a.Has("image_path"))
             {
-                byte[] png = Files.ReadImage(a.Required("image_path",32767),ct);
+                string path = a.Required("image_path",32767);
+                if (approveAs != null) folders.Approve(folders.ResolveImportApproval([path]),approveAs,ct);
+                byte[] png = Files.ReadImage(folders.Resolve(path,useName:approveAs),ct);
                 var size = ImageCodec.ValidatePng(png,policy);
                 data = new() { Png=png, Width=size.Width, Height=size.Height };
             }
@@ -178,7 +185,8 @@ internal sealed class ClipService(Policy policy) : IDisposable
         ClipData data = vault.Value.Load(id,kind);
         if (data.Kinds.Length == 0 || kind != "auto" && !data.Kinds.Contains(kind))
             throw new ClipError("format_unavailable","The clip has no retained representation of that kind.","Read its metadata and choose an available kind.");
-        using var handoff = data.Files.Count == 0 ? null : await Files.ForStageAsync(id, data, ct);
+        using var folders = FolderScope("import");
+        using var handoff = data.Files.Count == 0 ? null : await Files.ForStageAsync(id, data, ct,folders);
         if (handoff != null) data.Files = handoff.Files;
         var receipt = await native.Value.StageAsync(data,kind,guard,ct);
         receipt["id"] = id;
@@ -189,14 +197,16 @@ internal sealed class ClipService(Policy policy) : IDisposable
 
     private JsonObject Deliver(Arguments a, CancellationToken ct)
     {
-        a.Only("ref","folder","as","name","if_exists","create_folders");
+        a.Only("ref","folder","as","name","if_exists","create_folders","approve_as");
         string folder = a.Required("folder",32767);
+        string? approveAs = a.String("approve_as",64) is string alias ? Names.Slot(alias,"approve_as") : null;
         string kind = a.Choice("as","auto","files","image") ?? "auto";
         bool replace = (a.Choice("if_exists","fail","replace") ?? "fail") == "replace";
         bool create = a.Bool("create_folders");
         string? name = a.String("name",255);
         // Fail before reading up to a snapshot's worth of payload from the vault.
-        if (policy.DeliverRoots.Count == 0) throw LocalFiles.DeliverRootRequired();
+        using var destinations = FolderScope("deliver");
+        if (approveAs == null && !folder.StartsWith('@') && !destinations.HasRoots) throw LocalFiles.DeliverRootRequired();
         string id = Resolve(a);
         ClipData data = vault.Value.Load(id, kind == "auto" ? "all" : kind);
         bool files = data.Files.Count > 0 && kind is "auto" or "files";
@@ -205,13 +215,14 @@ internal sealed class ClipService(Policy policy) : IDisposable
             throw new ClipError("format_unavailable","The clip has no file or image representation to deliver.",
                 "Deliver a file or image clip. Enter text through the destination's own input.");
         var delivery = new FileDelivery(policy);
+        using var sources = FolderScope("import");
         List<DeliveryItem> items;
         if (files)
         {
             a.Without("applies only to image clips", "name");
             items = data.FileMode == "snapshot"
                 ? data.Files.Select(f => new DeliveryItem(f.Name, f.Bytes ?? throw FileManager.Corrupt())).ToList()
-                : delivery.ReadReferences(data.Files, ct);
+                : delivery.ReadReferences(data.Files, sources, ct);
         }
         else
         {
@@ -222,7 +233,9 @@ internal sealed class ClipService(Policy policy) : IDisposable
                 throw ClipError.Argument("name must end in .png because image clips hold PNG bytes.", "name");
             items = [new DeliveryItem(name, data.Png!)];
         }
-        var receipt = delivery.Deliver(items, folder, replace, create, ct);
+        if (approveAs != null) destinations.Approve(folder, approveAs, ct);
+        var target = destinations.Resolve(folder,useName:approveAs);
+        var receipt = delivery.Deliver(items, target.Path, replace, create, ct,target.Roots);
         receipt["id"] = id;
         return receipt;
     }
@@ -275,7 +288,9 @@ internal sealed class ClipService(Policy policy) : IDisposable
         {
             if (paths && data.FileMode != "reference") throw ClipError.Argument("full_paths:true requires a reference file clip.", "full_paths");
             result["format"]="CF_HDROP"; result["file_mode"]=data.FileMode;
-            result["files"]=JsonWire.Strings(data.Files.Select(f => paths ? f.Path! : f.Name));
+            using var folders = FolderScope("import");
+            result["files"]=JsonWire.Strings(data.Files.Select(f => paths
+                ? LocalFiles.ExplorerPath(folders.Resolve(f.Path!,stored:true,unrestricted:true).Path) : f.Name));
             return new(result);
         }
         if (view == "text" && data.Text != null)
@@ -304,7 +319,36 @@ internal sealed class ClipService(Policy policy) : IDisposable
         result["ok"]=true; result["workspace"]=policy.Workspace; result["version"]=Program.Version;
         result["contract_version"]="2"; result["policy"]=policy.Describe(); result["storage"]=vault.Value.Status();
         result["watcher"]=vault.Value.WatcherStatus();
-        result["capabilities"]=JsonWire.Strings(["text","html","image","files","snapshot","history","conditional_stage","request_replay","delivery","slot_history"]);
+        var grants = vault.Value.Folders();
+        result["folders"] = PublicFolders(grants);
+        result["policy"]!["import_roots"] = policy.AllowRoots.Concat(grants.Where(g=>g.Access=="import").Select(g=>g.Path)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        result["policy"]!["deliver_roots"] = policy.DeliverRoots.Concat(grants.Where(g=>g.Access=="deliver").Select(g=>g.Path)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        if ((int)result["policy"]!["import_roots"]! == 0 || (int)result["policy"]!["deliver_roots"]! == 0)
+            result["folder_hint"]="To approve an existing folder, pass approve_as with an explicit file save or delivery. Confirm on the Windows desktop.";
+        result["capabilities"]=JsonWire.Strings(["text","html","image","files","snapshot","history","conditional_stage","request_replay","delivery","slot_history","named_folders"]);
+        return result;
+    }
+
+    private FolderAccess FolderScope(string access) => new(policy,vault.Value,approvals,access);
+    private static JsonArray PublicFolders(IEnumerable<FolderGrant> grants) => new(grants.Select(g =>
+        (JsonNode)new JsonObject { ["name"]=g.Name, ["access"]=g.Access }).ToArray());
+
+    internal JsonObject ManageFolders(string[] command, CancellationToken ct)
+    {
+        if (command is ["roots","list"])
+            return new() { ["ok"]=true, ["workspace"]=policy.Workspace, ["folders"]=PublicFolders(vault.Value.Folders()) };
+        if (command.Length < 4 || command[2] is not ("import" or "deliver"))
+            throw ClipError.Argument("Use roots list, roots allow import|deliver NAME FOLDER, or roots remove import|deliver NAME.");
+        string access = command[2], name = Names.Slot(command[3],"name");
+        var result = new JsonObject { ["ok"]=true,["workspace"]=policy.Workspace,["access"]=access,["name"]=name };
+        if (command is ["roots","allow",_,_,var path])
+        {
+            using var folders = FolderScope(access);
+            folders.Approve(path,name,ct);
+            result["state"]="approved";
+        }
+        else if (command is ["roots","remove",_,_]) result["removed"]=vault.Value.RevokeFolder(access,name);
+        else throw ClipError.Argument("Use roots allow import|deliver NAME FOLDER, or roots remove import|deliver NAME.");
         return result;
     }
 

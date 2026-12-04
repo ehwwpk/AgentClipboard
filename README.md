@@ -7,9 +7,9 @@ Give a Windows desktop agent named clipboard slots. Copy text, images or files o
 ## Agent setup
 
 ```text
-Set up AgentClipboard for this Windows 11 x64 user. If connected, call mcp__agentclipboard__clip_status (clip_status) with empty arguments and check contract_version. If the tool is missing or the contract is older than 2, run the pinned PowerShell command at https://github.com/ehwwpk/AgentClipboard#quick-install on my desktop, keep the installer's workspace, reconnect, and check again.
+Set up AgentClipboard for this Windows 11 x64 user. Read tag_name from https://api.github.com/repos/ehwwpk/AgentClipboard/releases/latest and remove its leading v. Read the installed version with --version from the registered launcher. Call mcp__agentclipboard__clip_status (clip_status) with empty arguments in this host for the live version.
 
-Return version, contract_version, workspace and clipboard_available from the live tool as JSON.
+If the install is missing or older, use the pinned PowerShell command at https://github.com/ehwwpk/AgentClipboard#quick-install and preserve the workspace. If the client is unregistered, run setup. If the live version differs from the installed version, reconnect this client and call clip_status again. Compare exact app versions even when contract_version matches. Report published_version, installed_version, live_version, contract_version, workspace and clipboard_available as JSON. Use null for any observation you could not make.
 ```
 
 ## Quick install
@@ -23,6 +23,8 @@ Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup
 
 The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. Choose `-Workspace shared` to create another group. To upgrade a managed installation, run the new release’s command and reconnect. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/add40052fc9168af9f2dd390436e4e5977c43899/install.ps1) · [Windows ZIP and SHA-256](https://github.com/ehwwpk/AgentClipboard/releases/tag/v2.0.0)
 <!-- release-installer:end -->
+
+Setup reports how it selected the workspace. To compare a published version with the version observed by this chat, run `agentclip version-check 2.1.0 2.0.0`, substituting the two observations. The command reads its own installed version and works offline. Omitting the live version reports an unverified connection.
 
 **Excel.** Agents can stage tab-separated values and paste rectangular ranges. Excel 16.0 build 20625 explicitly marked its native formula-range copy private. AgentClipboard honors that marker. Use the workbook API to move formulas, styles or a protected source range. [Excel verification](evidence/v1.1.0/interop-excel.json)
 
@@ -82,7 +84,7 @@ From a source checkout, run the following in Windows PowerShell 5.1 or PowerShel
 ```
 
 - To select clients, append `-Clients ClaudeCode,Ollama` or any combination of `Codex`, `ClaudeCode`, `ClaudeDesktop` and `Ollama`. Rerun setup after installing another client. `-DataDirectory 'D:\AgentClipboard'` selects a shared vault for newly configured clients.
-- For offline installation, use the matching installer and `-Archive .\AgentClipboard-2.0.0-win-x64.zip`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
+- For offline installation, use the matching installer and `-Archive .\AgentClipboard-2.1.0-win-x64.zip`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
 - The generated stdio configuration lives in `clients\agentclipboard.mcp.json` under the installation directory. Standalone Ollama UIs manage their own tool connections. Codex may show `enabled` together with `Auth Unsupported` for local stdio. [Installer source](install.ps1) · [Local MCP clients](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 
 ### Manual extraction and registration
@@ -90,7 +92,7 @@ From a source checkout, run the following in Windows PowerShell 5.1 or PowerShel
 Use Windows 11 x64 and run the MCP client under the same signed-in Windows user and desktop as the applications it controls. Put the release ZIP and its matching `.sha256` file in the same directory. Run in PowerShell from that directory.
 
 ```powershell
-$zip = Get-Item '.\AgentClipboard-2.0.0-win-x64.zip'
+$zip = Get-Item '.\AgentClipboard-2.1.0-win-x64.zip'
 $expected = ((Get-Content "$($zip.FullName).sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
 Expand-Archive -LiteralPath $zip.FullName -DestinationPath .
@@ -184,7 +186,11 @@ Use `image_path` with a PNG to import pixels. An Explorer snapshot uses `{"slot"
 
 ### Optional delivery root
 
-`clip_deliver` writes a saved clip into a folder without the clipboard or Explorer, for example straight into a Unity project. It only writes at or beneath a delivery root chosen by the person launching the server. List roots in the vault's `config.json` so every client sharing the vault receives them, or pass `--deliver-root` at launch.
+`clip_deliver` writes a saved clip into an approved folder without the clipboard or Explorer. For a first delivery, pass the existing absolute folder and `"approve_as":"unity-art"` in the same call. Windows shows the resolved folder, workspace and permission. Clicking **Yes** saves the grant and continues delivery. Next time, any client in that workspace and vault can use `{"ref":"stone","folder":"@unity-art"}`. Use `@unity-art/Textures` for a subfolder. New folders require `create_folders:true`.
+
+To import, add `approve_as` to a save with explicit files in one existing folder or one `image_path`. Subsequent saves can use `@sources/stone.obj`. Import and delivery are separate grants. `clip_status` lists their names and permissions. At the command line, use `agentclip roots allow deliver unity-art "C:\Projects\Game\Assets" --workspace art`, `agentclip roots list --workspace art` or `agentclip roots remove deliver unity-art --workspace art`. The allow command opens the same Windows dialog. Revocation applies to new operations and future uses of saved named-folder references. Existing snapshots retain the bytes already saved.
+
+These permissions govern AgentClipboard. Other programs running as the Windows user retain that account's access. For an administrator-managed setup, roots in the vault's `config.json` apply across its workspaces, or pass `--deliver-root` at launch.
 
 ```json
 { "version": 1, "deliver_roots": ["C:\\Projects\\Game\\Assets"] }

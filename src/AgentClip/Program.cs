@@ -17,6 +17,10 @@ internal static class Program
         agentclip save <slot>              Save after Copy
         agentclip stage <slot-or-id>       Stage before Paste
         agentclip call <tool>              Read a UTF-8 JSON object from stdin
+        agentclip roots list               List this workspace's named folder permissions
+        agentclip roots allow import|deliver NAME FOLDER   Ask for Windows confirmation
+        agentclip roots remove import|deliver NAME         Revoke a folder permission
+        agentclip version-check PUBLISHED [LIVE]           Compare the launcher and observed host
         agentclip --version | --help
         Options: --workspace NAME   --allow-root LOCAL_PATH (repeatable)   --profile full|lite (serve)
                  --deliver-root LOCAL_PATH (repeatable)   --data-dir LOCAL_PATH   --diagnostics (doctor only)
@@ -57,6 +61,12 @@ internal static class Program
             if (profile != null && (command is not ["serve"] || profile is not ("full" or "lite")))
                 throw ClipError.Argument("--profile requires serve and accepts full or lite.", "--profile");
             if (diagnostic && command is not ["doctor"]) throw ClipError.Argument("Use --diagnostics only with doctor.");
+            if (command is ["version-check", ..])
+            {
+                if (command.Length is not (2 or 3)) throw ClipError.Argument("Use version-check PUBLISHED [LIVE].");
+                Console.WriteLine(CheckVersions(command[1],command.Length == 3 ? command[2] : null).ToJsonString());
+                return 0;
+            }
             var policy = Policy.Load(root,workspace,roots,deliverRoots);
             using var service = new ClipService(policy);
             if (command is ["serve"])
@@ -73,6 +83,9 @@ internal static class Program
             Reply reply;
             switch (command)
             {
+                case ["roots", ..]:
+                    reply = new(service.ManageFolders(command,untilClose.Token));
+                    break;
                 case ["doctor"]:
                     reply = await service.Call("clip_status",new(),untilClose.Token);
                     if (diagnostic)
@@ -125,6 +138,21 @@ internal static class Program
             if (args.Contains("serve")) Console.Error.WriteLine(error); else Console.WriteLine(error);
             return 1;
         }
+    }
+
+    private static JsonObject CheckVersions(string published, string? live)
+    {
+        static System.Version Parse(string value, string field)
+        {
+            if (!System.Version.TryParse(value, out var parsed) || parsed.Build < 0 || parsed.Revision >= 0 ||
+                parsed.ToString(3) != value) throw ClipError.Argument("Use an exact release version, for example 2.1.0.",field);
+            return parsed;
+        }
+        int order = Parse(Version,"installed").CompareTo(Parse(published,"published"));
+        if (live != null) Parse(live,"live");
+        return new() { ["ok"]=true, ["published_version"]=published, ["installed_version"]=Version, ["live_version"]=live,
+            ["install_state"]=order<0 ? "update_available" : order>0 ? "ahead_of_release" : "current",
+            ["connection_state"]=live==null ? "unverified" : live==Version ? "current" : "reconnect_required" };
     }
 
     private static async Task Serve(ClipService service,CancellationToken ct,bool lite)

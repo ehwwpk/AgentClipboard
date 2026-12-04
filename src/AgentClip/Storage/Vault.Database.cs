@@ -37,6 +37,12 @@ internal sealed partial class Vault
             if (!string.Equals(journal.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase))
                 throw new ClipError("vault_unavailable", "The vault could not enable write-ahead logging.", "Use a private directory on a local disk.");
             EnsureSlotHistory(c);
+            Exec(c, null, """
+                CREATE TABLE IF NOT EXISTS folder_grants(
+                  workspace TEXT NOT NULL, access TEXT NOT NULL, name TEXT NOT NULL,
+                  token TEXT NOT NULL, folder BLOB NOT NULL, identity TEXT NOT NULL,
+                  PRIMARY KEY(workspace,access,name))
+                """);
             using var key = Statement(c, null, "SELECT value FROM settings WHERE name='auth_key'");
             if (key.ExecuteScalar() is not byte[] wrapped)
                 throw new ClipError("key_unavailable", "The vault authentication key is missing.", "Restore the complete vault from a trusted backup.");

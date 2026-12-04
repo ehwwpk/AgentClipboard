@@ -59,30 +59,33 @@ def driver(root, exe, sequence):
         fixture.close()
 
 
-def run_trial(codex, exe, root, case, route, model):
-    require_private()
-    sequence = REUSE if case == "reuse" else ["text"]
-    root.mkdir()
+def codex_command(codex, root, model):
     args = [str(codex), "exec", "--ignore-user-config", "--ephemeral", "--json", "--skip-git-repo-check",
             "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "plugins",
             "-c", 'model_reasoning_effort="low"', "-C", str(root)]
     if model:
         args.extend(["--model", model])
+    return args
 
-    def add_server(name, arguments, tools):
-        # The test process exposes only these operations, on its disposable station and vault.
-        settings = {"command":sys.executable, "args":list(map(str,arguments)),
-                    "env_vars":["AGENTCLIP_TEST_STATION","AGENTCLIP_TEST_DESKTOP","LOCALAPPDATA","PROGRAMFILES(X86)"],
-                    "startup_timeout_sec":30, "enabled_tools":tools}
-        for tool in tools:
-            settings[f"tools.{tool}.approval_mode"] = "approve"
-        for key, value in settings.items():
-            args.extend(["-c", f"mcp_servers.{name}.{key}=" + json.dumps(value)])
+def add_test_server(args, name, arguments, tools):
+    # The test process exposes only these operations, on its disposable station and vault.
+    settings = {"command":sys.executable, "args":list(map(str,arguments)),
+                "env_vars":["AGENTCLIP_TEST_STATION","AGENTCLIP_TEST_DESKTOP","LOCALAPPDATA","PROGRAMFILES(X86)"],
+                "startup_timeout_sec":30, "enabled_tools":tools}
+    for tool in tools:
+        settings[f"tools.{tool}.approval_mode"] = "approve"
+    for key, value in settings.items():
+        args.extend(["-c", f"mcp_servers.{name}.{key}=" + json.dumps(value)])
 
-    add_server("desktop", [SCRIPT,"driver",root,exe,case], ["copy_source","paste_target"])
+def run_trial(codex, exe, root, case, route, model):
+    require_private()
+    sequence = REUSE if case == "reuse" else ["text"]
+    root.mkdir()
+    args = codex_command(codex, root, model)
+    add_test_server(args, "desktop", [SCRIPT,"driver",root,exe,case], ["copy_source","paste_target"])
     instruction = "Use desktop.copy_source immediately before each paste."
     if route == "slots":
-        add_server("agentclipboard", [SCRIPT,"private-server",exe,root / "private vault"], ["clip_save","clip_stage"])
+        add_test_server(args, "agentclipboard", [SCRIPT,"private-server",exe,root / "private vault"], ["clip_save","clip_stage"])
         instruction = ("Visit each distinct source once. After each copy save its clipboard to a named slot. "
                        "Before each paste stage its slot. Use the same slot whenever that kind repeats.")
     prompt = ("Operate the synthetic GUI fixture with its tools. Deliver exactly this sequence, in order: "

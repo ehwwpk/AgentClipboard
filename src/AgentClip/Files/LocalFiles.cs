@@ -34,7 +34,7 @@ internal static class LocalFiles
         "The local disk has insufficient free space.", "Free disk space before trying again.", true);
     internal static ClipError DeliverRootRequired() => new("deliver_root_required",
         "Delivering files requires a delivery root.",
-        @"Restart with --deliver-root ""C:\Projects\Game\Assets"" and deliver inside it.");
+        "Choose an existing folder and pass approve_as with a short name for Windows confirmation, or run agentclip roots allow deliver NAME FOLDER.");
     internal static ClipError FolderMissing() => new("folder_missing",
         "The delivery folder does not exist.", "Create the folder or pass create_folders:true.");
     internal static ClipError DestinationExists() => new("destination_exists",
@@ -113,7 +113,7 @@ internal static class LocalFiles
         if (roots == null) return Walk(path, stable);
         if (roots.Count == 0) throw new ClipError("import_root_required",
             "Direct paths and snapshots require an import root.",
-            @"Restart with --allow-root ""C:\Art Imports"" and choose a file inside it.");
+            "Pass approve_as with a short name for the file's parent folder, or run agentclip roots allow import NAME FOLDER.");
         string? root = null, relative = null;
         foreach (var candidate in roots.Select(Normalize).OrderByDescending(r => r.Length))
         {
@@ -187,6 +187,36 @@ internal static class LocalFiles
         private readonly List<SafeFileHandle> pinned = [];
         internal SafeFileHandle Handle => pinned[^1];
 
+        // Record both the resolved path and NTFS directory identity. A later directory at
+        // the same spelling must receive its own consent. Hold both chains during use.
+        internal (string Path, string Identity) OpenGrant(string path, string vault)
+        {
+            OpenExistingPath(Normalize(vault));
+            string privatePath = FinalPath(Handle, 1);
+            OpenExistingPath(Normalize(path));
+            string final = FinalPath(Handle, 1), dos = DosPath(Handle);
+            var info = Info(Handle);
+            if (new DriveInfo(dos[..3]).DriveType != DriveType.Fixed || dos.Length <= 3 ||
+                (info.IndexHigh | info.IndexLow) == 0 || Beneath(final, privatePath, StringComparison.OrdinalIgnoreCase) ||
+                Beneath(privatePath, final, StringComparison.OrdinalIgnoreCase) ||
+                dos.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format))
+                throw Denied();
+            foreach (var special in new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles,
+                Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.CommonApplicationData,
+                Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ApplicationData,
+                Environment.SpecialFolder.StartMenu, Environment.SpecialFolder.CommonStartMenu })
+            {
+                var restricted = Environment.GetFolderPath(special);
+                if (restricted.Length != 0 && (Beneath(dos, restricted, StringComparison.OrdinalIgnoreCase) ||
+                    Beneath(restricted, dos, StringComparison.OrdinalIgnoreCase))) throw Denied();
+            }
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (Beneath(profile, dos, StringComparison.OrdinalIgnoreCase) ||
+                dos.Split('\\').Any(c => c.Equals("Startup", StringComparison.OrdinalIgnoreCase) ||
+                    c.Equals("Start Menu", StringComparison.OrdinalIgnoreCase))) throw Denied();
+            return (dos, $"{final[..(final.IndexOf('}') + 1)]}:{info.Volume:x8}:{info.IndexHigh:x8}{info.IndexLow:x8}:{info.CreationHigh:x8}{info.CreationLow:x8}");
+        }
+
         internal void OpenExistingPath(string normalized)
         {
             pinned.Add(OpenVolume(normalized[0]));
@@ -208,7 +238,7 @@ internal static class LocalFiles
         }
     }
 
-    private static string? RelativeToAllowedRoot(string path, string root)
+    internal static string? RelativeToAllowedRoot(string path, string root)
     {
         const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
         if (Beneath(path, root, comparison)) return path[root.Length..].TrimStart('\\');

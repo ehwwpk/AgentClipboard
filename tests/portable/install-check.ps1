@@ -54,6 +54,8 @@ if ($PublicScript) {
     $install = & $Installer @parameters -Archive $Archive -NoPath
 }
 if ($install.Version -ne (& $install.Executable --version) -or $install.Codex -ne 'enabled') { throw 'Public archive or desktop Codex registration failed.' }
+if ($install.InstalledVersion -ne $install.Version -or $install.LiveConnection -ne 'unverified' -or
+    $install.WorkspaceSource -ne 'explicit') { throw 'The setup summary confused the installed version, live connection or workspace source.' }
 if ($install.ClaudeDesktop -ne 'configured' -or $install.Ollama -ne 'adapter-installed') { throw 'Desktop or Ollama client setup failed.' }
 if ($env:AGENTCLIP_QA_CLAUDE -and $install.ClaudeCode -ne 'registered') { throw 'Claude Code registration failed.' }
 $desktopPath = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
@@ -67,7 +69,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not seed a second stdio registration in 
 $retry = & $Installer @parameters -Archive $Archive -NoPath
 if ($retry.Executable -ne $install.Executable -or $retry.Codex -ne 'enabled') { throw 'Repeated install was not idempotent.' }
 $inherited = & $Installer -InstallRoot $parameters.InstallRoot -Archive $Archive -NoPath
-if ($inherited.Workspace -ne 'interop' -or $inherited.Codex -ne 'enabled' -or $inherited.Ollama -ne 'adapter-installed') {
+if ($inherited.Workspace -ne 'interop' -or $inherited.WorkspaceSource -ne 'inherited' -or $inherited.Codex -ne 'enabled' -or $inherited.Ollama -ne 'adapter-installed') {
     throw 'Default setup did not inherit the existing workspace and data directory.'
 }
 $fresh = & $Installer -InstallRoot (Join-Path $Root 'second install') -Clients Codex,Ollama -Archive $Archive -NoPath -WarningAction SilentlyContinue

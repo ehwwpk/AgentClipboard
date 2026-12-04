@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0
+
+- Give an import or delivery folder a workspace-scoped name with one Windows confirmation. Use the name across clients, list permissions with `clip_status`, and revoke them with `agentclip roots remove`. Named file references check their original grant on every use.
+- The setup prompt checks the published, installed and live application versions independently. `agentclip version-check PUBLISHED [LIVE]` reports upgrade and reconnection states. Setup reports how it selected the workspace. The MCP contract remains version 2.
+
 ## 2.0.0
 
 - Folder delivery verifies and pins the destination's ancestry before creating subfolders, including when an approved root contains the private vault.

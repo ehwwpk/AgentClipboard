@@ -6,7 +6,7 @@ The application targets Windows 11 x64. A build needs the .NET SDK pinned in `gl
 pwsh -File .\scripts\package.ps1
 ```
 
-The script restores from package locks, builds the WIC bridge and stable launcher, and trims unused managed code with .NET ILLink. JSON serialization uses generated type metadata. The self-contained ZIP includes upstream notices, an SBOM and a binary inventory with hashes for the original inputs and shipped linker outputs. It writes `artifacts\AgentClipboard-2.0.0-win-x64.zip` and `.zip.sha256`. The application uses the C# MCP SDK over stdin/stdout, Microsoft.Data.Sqlite with WAL, DPAPI, a Windows STA message window and native Windows Imaging Component codecs.
+The script restores from package locks, builds the WIC bridge and stable launcher, and trims unused managed code with .NET ILLink. JSON serialization uses generated type metadata. The self-contained ZIP includes upstream notices, an SBOM and a binary inventory with hashes for the original inputs and shipped linker outputs. It writes `artifacts\AgentClipboard-2.1.0-win-x64.zip` and `.zip.sha256`. The application uses the C# MCP SDK over stdin/stdout, Microsoft.Data.Sqlite with WAL, DPAPI, a Windows STA message window and native Windows Imaging Component codecs.
 
 ## Run the suites
 
@@ -18,6 +18,13 @@ pwsh -File .\scripts\test-release.ps1
 ```
 
 The script verifies the ZIP checksum, extracts into a new path containing spaces, records executable and managed hashes and runs storage, MCP, native clipboard, desktop and portable checks. Storage tests use disposable vaults. Native suites require a separate window station. Codex discovery uses an isolated temporary profile. Hosted Windows CI also builds from source, checks storage faults and cross-process access, exercises native clipboard formats and verifies the Ollama adapter. Edge, Office and editor interoperability have separate workstation receipts.
+
+The named-folder checks use a second, never-displayed desktop for their own Yes/No dialogs. The fixture checks the window owner before responding and grants only its disposable project folders. A noninteractive runner verifies refusal. To compare a closed-source handoff using two independent agent sessions per route, run:
+
+```powershell
+$python = (Get-Command python).Source
+python tests/station.py -- $python tests/desktop/handoff_benchmark.py $agentClipExe --codex $codexCli --model gpt-6.2-sol --pairs 3 --report handoff.json
+```
 
 For an ordinary storage-only check with the portable executable, run `python tests/storage/verify.py <absolute-exe-path>`. For just the desktop demonstration use the following command from the source directory.
 
@@ -51,7 +58,7 @@ Run these from the checkout on a Windows machine with the selected desktop appli
 python tests/station.py -- python tests/interop/excel.py "$agentClipExe" "$excelExe" --report evidence/interop-excel.json
 python tests/interop/models.py "$agentClipExe" --blender "$blenderExe" --unity "$unityExe" --unity-version 6000.3.8f1 --report evidence/interop-models.json
 python tests/station.py -- python tests/interop/producers.py "$agentClipExe" --java "$javaExe" --vscode "$codeExe" --report producers.json
-python tests/station.py -- python tests/portable/install.py install.ps1 artifacts/AgentClipboard-2.0.0-win-x64.zip
+python tests/station.py -- python tests/portable/install.py install.ps1 artifacts/AgentClipboard-2.1.0-win-x64.zip
 ```
 
 The installer check uses the supplied archive. Add `--public-script <immutable installer URL>` to fetch the public installer and its release ZIP. It runs Windows PowerShell 5.1 with only System32 on PATH, disposable client profiles and an isolated registry branch. Add `--previous-installer <1.0.0 installer> --previous-archive <1.0.0 ZIP>` to install the old release, save a named slot, upgrade and verify its unchanged ID through Codex. Include the original adapter next to the old installer under `clients/ollama.ps1`.
@@ -59,7 +66,7 @@ The installer check uses the supplied archive. Add `--public-script <immutable i
 To include real model-driven calls, supply a Claude Code executable and a running local Ollama endpoint with an installed tool-capable model. The examples below use PowerShell variables for the executable, endpoint and immutable installer URL.
 
 ```powershell
-python tests/station.py -- python tests/portable/install.py install.ps1 artifacts/AgentClipboard-2.0.0-win-x64.zip --public-script $installerUrl --claude $claudeExe --ollama-endpoint $ollamaEndpoint --model qwen3:0.6b --report multi-client.json
+python tests/station.py -- python tests/portable/install.py install.ps1 artifacts/AgentClipboard-2.1.0-win-x64.zip --public-script $installerUrl --claude $claudeExe --ollama-endpoint $ollamaEndpoint --model qwen3:0.6b --report multi-client.json
 python tests/contract/ollama_loop.py $agentClipExe
 ```
 

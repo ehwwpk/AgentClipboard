@@ -40,6 +40,10 @@ try {
     Run-Check $python @('scripts/check_inventory.py',$release,'--evidence',(Report-Path 'inventory'))
     Run-Check $python @('tests/storage/verify.py',$exe,'--evidence',(Report-Path 'storage'))
     Run-Check $python @('tests/delivery/verify.py',$exe,'--evidence',(Report-Path 'delivery'))
+    $folderCases=@(Run-Check $python @('tests/folders/verify.py',$exe) | Where-Object { $_ -like 'PASS *' } | ForEach-Object { $_.Substring(5) })
+    if (!$folderCases.Count) { throw 'The folder suite produced no receipts.' }
+    [ordered]@{status='passed';passed=$folderCases.Count;cases=$folderCases} | ConvertTo-Json |
+        Set-Content -LiteralPath (Report-Path 'folders') -Encoding utf8NoBOM
     foreach ($suite in @('files','native','contract','desktop')) {
         $targetArgs = if ($suite -eq 'native') { @('--exe',$exe) } else { @($exe) }
         Run-Check $python (@('tests/station.py','--',$python,"tests/$suite/verify.py") + @($targetArgs) + @('--report',(Report-Path $suite)))

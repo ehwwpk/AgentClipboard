@@ -19,7 +19,7 @@ internal sealed class FileDelivery(Policy policy)
     private const int WriteChunk = 1 << 16;
 
     public JsonObject Deliver(IReadOnlyList<DeliveryItem> items, string folder, bool replace, bool createFolders,
-        CancellationToken ct)
+        CancellationToken ct, IReadOnlyList<string>? roots = null)
     {
         if (items.Count == 0 || items.Count > policy.MaxFiles) throw LocalFiles.Limit();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -32,7 +32,7 @@ internal sealed class FileDelivery(Policy policy)
                     "Save the files as separate clips and deliver each one.");
         }
 
-        using var directory = LocalFiles.OpenDeliveryFolder(folder, policy.DeliverRoots, policy.DataDir, createFolders);
+        using var directory = LocalFiles.OpenDeliveryFolder(folder, roots ?? policy.DeliverRoots, policy.DataDir, createFolders);
         var target = directory.Handle;
         foreach (var item in items)
             if (LocalFiles.Exists(target, item.Name) && !replace) throw LocalFiles.DestinationExists();
@@ -90,7 +90,7 @@ internal sealed class FileDelivery(Policy policy)
     }
 
     // A reference clip delivers the current bytes of each referenced file, bounded like a snapshot.
-    public List<DeliveryItem> ReadReferences(IReadOnlyList<ClipFile> files, CancellationToken ct)
+    public List<DeliveryItem> ReadReferences(IReadOnlyList<ClipFile> files, FolderAccess folders, CancellationToken ct)
     {
         if (files.Count > policy.MaxFiles) throw LocalFiles.Limit();
         var result = new List<DeliveryItem>(files.Count);
@@ -98,7 +98,8 @@ internal sealed class FileDelivery(Policy policy)
         foreach (var file in files)
         {
             ct.ThrowIfCancellationRequested();
-            using var source = LocalFiles.OpenSource(file.Path ?? throw FileManager.Corrupt(), null, stable: true);
+            var resolved = folders.Resolve(file.Path ?? throw FileManager.Corrupt(), stored:true, unrestricted:true);
+            using var source = LocalFiles.OpenSource(resolved.Path, resolved.Roots, stable: true);
             var bytes = FileManager.SourceIo(() => LocalFiles.Read(source, remaining, ct));
             remaining -= bytes.LongLength;
             result.Add(new DeliveryItem(file.Name, bytes));

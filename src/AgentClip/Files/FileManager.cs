@@ -26,14 +26,15 @@ internal sealed class FileManager(Policy policy, Vault vault, NativeClipboard na
     private const string StagingName = "materialized";
     private const int MaxGcPerCall = 8;
 
-    public byte[] ReadImage(string path, CancellationToken ct)
+    public byte[] ReadImage(FolderPath path, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var source = LocalFiles.OpenSource(path, policy.AllowRoots, stable: true);
+        using var source = LocalFiles.OpenSource(path.Path, path.Roots, stable: true);
         return SourceIo(() => LocalFiles.Read(source, policy.MaxNativeBytes, ct));
     }
 
-    public List<ClipFile> PrepareFiles(IEnumerable<string> paths, string mode, bool direct, CancellationToken ct)
+    public List<ClipFile> PrepareFiles(IEnumerable<string> paths, string mode, bool direct, CancellationToken ct,
+        FolderAccess? folders = null, string? approvedName = null, bool stored = false)
     {
         if (mode is not ("reference" or "snapshot")) throw ClipError.Argument("file_mode must be reference or snapshot.", "file_mode");
         var snapshot = mode == "snapshot";
@@ -44,7 +45,9 @@ internal sealed class FileManager(Policy policy, Vault vault, NativeClipboard na
         {
             ct.ThrowIfCancellationRequested();
             if (result.Count >= policy.MaxFiles || path is null) throw LocalFiles.Limit();
-            using var file = LocalFiles.OpenSource(path, roots, stable: snapshot);
+            string input = direct || stored ? path : LocalFiles.Normalize(path);
+            var resolved = folders?.Resolve(input,stored,unrestricted:roots == null,useName:approvedName) ?? new FolderPath(input, roots);
+            using var file = LocalFiles.OpenSource(resolved.Path, resolved.Roots, stable: snapshot);
             var canonical = LocalFiles.DosPath(file);
             var name = Path.GetFileName(canonical);
             LocalFiles.ValidateName(name);
@@ -57,20 +60,20 @@ internal sealed class FileManager(Policy policy, Vault vault, NativeClipboard na
                 item.Bytes = SourceIo(() => LocalFiles.Read(file, policy.MaxSnapshotBytes - bytes, ct));
                 bytes += item.Bytes.LongLength;
             }
-            else item.Path = publicPath;
+            else item.Path = stored ? publicPath : resolved.Reference(canonical);
             result.Add(item);
         }
         if (result.Count == 0) throw ClipError.Argument("files requires at least one path.", "files");
         return result;
     }
 
-    public async Task<MaterializedFiles> ForStageAsync(string clipId, ClipData data, CancellationToken ct)
+    public async Task<MaterializedFiles> ForStageAsync(string clipId, ClipData data, CancellationToken ct, FolderAccess? folders = null)
     {
         ct.ThrowIfCancellationRequested();
         if (data.FileMode != "snapshot")
         {
             var paths = data.Files.Select(f => f.Path ?? throw Corrupt());
-            return new MaterializedFiles(PrepareFiles(paths, "reference", false, ct));
+            return new MaterializedFiles(PrepareFiles(paths, "reference", false, ct,folders,stored:true));
         }
         if (data.Files.Count is 0 || data.Files.Count > policy.MaxFiles || data.SnapshotBytes > policy.MaxSnapshotBytes)
             throw LocalFiles.Limit();

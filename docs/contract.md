@@ -28,6 +28,14 @@ Each file is staged and flushed under a temporary name, then renamed into place.
 
 Each successful file receipt has `name`, `bytes`, `sha256` and `outcome`, in clip order. `created` means the rename claimed a free name. `delivered_after_collision` means the first rename encountered an occupied name and the authorized second rename succeeded. The earlier occupant could have disappeared between those operations. Contract 2 replaces the contract 1 `replaced` boolean with this outcome.
 
+## Workspace folder permissions (2.1)
+
+`clip_status.folders` lists the current workspace's approved names and their `import` or `deliver` permission. Named folders use `@name` and validated relative components. Names and permissions are shared by processes using the same vault and workspace. Legacy configuration and launch flags keep their existing scope.
+
+`approve_as` on an explicit file/image save asks to approve its single existing parent folder. On delivery it asks to approve the existing absolute target folder. Windows displays the resolved local path and access mode in a confirmation dialog. Yes continues the request. No, closing the dialog, cancellation, timeout, or an unavailable desktop cannot create a grant. A refusal suppresses another prompt for that folder and mode in the same server session. Each new operation checks the grant and the folder identity. Revoking or reassigning a name invalidates old named-folder references. Snapshots remain usable.
+
+Folder approval requires a specific directory on a fixed local drive. Drive and profile roots, protected Windows and application-data folders, startup folders, the private vault and its ancestors/descendants cannot receive new grants. Existing file-format and delivery constraints also apply. An alias lookup returns `folder_not_approved` for missing, revoked or wrong-mode names, and `folder_changed` when a bound directory was replaced. `roots list` and tool receipts disclose names and permissions; the human confirmation shows the actual path.
+
 ## Formats and destination fidelity
 
 | Source | Stored and staged behavior |

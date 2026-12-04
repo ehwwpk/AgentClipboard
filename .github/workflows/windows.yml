@@ -59,6 +59,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/delivery/verify.py $program
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/folders/verify.py $program
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/station.py -- python tests/native/verify.py --exe $program
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/station.py -- python tests/contract/verify.py $program --compare-host-token

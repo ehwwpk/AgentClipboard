@@ -46,19 +46,21 @@ def require_private():
         raise RuntimeError("The clipboard-changing suite requires tests/station.py and its private window station.")
     return station
 
-def launch(command):
+def launch(command, *, private_station=True):
     import win32security
     desktop = "AgentClipTest_" + uuid.uuid4().hex
     original = checked(get_station())
     # A fresh local logon identifier gives the implicit station a unique name.
     # No account is created and the random network-only identity is unused.
-    identity = win32security.LogonUser("AgentClipFixture", ".", uuid.uuid4().hex, 9, 3)
-    win32security.ImpersonateLoggedOnUser(identity)
-    try:
-        station = checked(make_station(None, 1, 0x02000000, None))  # CWF_CREATE_ONLY
-    finally:
-        win32security.RevertToSelf()
-        identity.Close()
+    station = original
+    if private_station:
+        identity = win32security.LogonUser("AgentClipFixture", ".", uuid.uuid4().hex, 9, 3)
+        win32security.ImpersonateLoggedOnUser(identity)
+        try:
+            station = checked(make_station(None, 1, 0x02000000, None))  # CWF_CREATE_ONLY
+        finally:
+            win32security.RevertToSelf()
+            identity.Close()
     name = object_name(station)
     desk = None
     try:
@@ -90,7 +92,7 @@ def launch(command):
                 if handle: handle.Close()
     finally:
         if desk: close_desktop(desk)
-        close_station(station)
+        if private_station: close_station(station)
 
 if __name__ == "__main__":
     args = sys.argv[1:]
