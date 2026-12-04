@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - `clip_deliver` writes a saved file or image clip into a folder under a delivery root, such as a Unity project's Assets folder. Configure roots with `deliver_roots` or `--deliver-root`. Files are written under a temporary name and renamed into place. An existing name is kept unless `if_exists:"replace"` is set, and a replacement keeps the destination path. Receipts list each file's size and SHA-256.
 - `clip_list({"slot":"name"})` lists a slot's retained versions with `bound_at`, `unbound_at` and `current`. Restore a version with `from_id` and `replace:true`. History uses an additional table and keeps schema version 1, so 1.0.x and 1.1.0 clients can share the vault.
 - `clip_status` capabilities include `delivery` and `slot_history`. Its policy reports the delivery root count.
+- Windows CI builds, tests and publishes the release ZIP and its checksum when a version tag is pushed.
 
 ## 1.1.0
 

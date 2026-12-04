@@ -80,7 +80,7 @@ From a source checkout, run the following in Windows PowerShell 5.1 or PowerShel
 ```
 
 - To select clients, append `-Clients ClaudeCode,Ollama` or any combination of `Codex`, `ClaudeCode`, `ClaudeDesktop` and `Ollama`. Rerun setup after installing another client. `-DataDirectory 'D:\AgentClipboard'` selects a shared vault for newly configured clients.
-- For offline installation, use the matching installer and `-Archive .\AgentClipboard-1.1.0-win-x64.zip`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
+- For offline installation, use the matching installer and `-Archive .\AgentClipboard-1.2.0-win-x64.zip`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
 - The generated stdio configuration lives in `clients\agentclipboard.mcp.json` under the installation directory. Standalone Ollama UIs manage their own tool connections. Codex may show `enabled` together with `Auth Unsupported` for local stdio. [Installer source](install.ps1) · [Local MCP clients](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 
 ### Manual extraction and registration
@@ -88,7 +88,7 @@ From a source checkout, run the following in Windows PowerShell 5.1 or PowerShel
 Use Windows 11 x64 and run the MCP client under the same signed-in Windows user and desktop as the applications it controls. Put the release ZIP and its matching `.sha256` file in the same directory. Run in PowerShell from that directory.
 
 ```powershell
-$zip = Get-Item '.\AgentClipboard-1.1.0-win-x64.zip'
+$zip = Get-Item '.\AgentClipboard-1.2.0-win-x64.zip'
 $expected = ((Get-Content "$($zip.FullName).sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
 Expand-Archive -LiteralPath $zip.FullName -DestinationPath .
