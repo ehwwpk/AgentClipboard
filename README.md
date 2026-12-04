@@ -18,7 +18,7 @@ Call mcp__agentclipboard__clip_status (clip_status) exactly once, with empty arg
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/38f296a3e45a84d5639bd8c4aa698261b5fb39a3/install.ps1')))
 ```
 
-Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same six tools, slot names and workspace.
+Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same seven tools, slot names and workspace.
 
 The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. Choose `-Workspace shared` to create another group. To upgrade a managed installation, run the new release’s command and reconnect. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/38f296a3e45a84d5639bd8c4aa698261b5fb39a3/install.ps1) · [Windows ZIP and SHA-256](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.1.0)
 
@@ -135,22 +135,25 @@ command = 'C:\Tools\AgentClipboard\agentclip.exe'
 args = ["serve"]
 ```
 
-## Six tools
+## Seven tools
 
 | Tool | Common call | Result |
 | --- | --- | --- |
 | `clip_save` | `{"slot":"stone_albedo"}` | Captures supported clipboard formats. An unnamed save returns an ID. |
 | `clip_stage` | `{"ref":"mesh_files","as":"files"}` | Publishes the supported bundle or a selected kind. Returns actual formats and an observation when available. |
-| `clip_list` | `{"prefix":"stone","scope":"named"}` | Lists labels, IDs, sizes and kinds. Search and pagination are optional. |
+| `clip_deliver` | `{"ref":"mesh_files","folder":"C:\\Game\\Assets\\Stone"}` | Writes a saved file or image clip into a folder under a delivery root. Returns names, sizes and SHA-256 hashes. |
+| `clip_list` | `{"prefix":"stone","scope":"named"}` | Lists labels, IDs, sizes and kinds. Search and pagination are optional. `{"slot":"stone_albedo"}` lists that name's versions. |
 | `clip_read` | `{"ref":"generation_prompt","view":"text","offset":0,"limit":256}` | Returns the requested preview. The default view shows metadata. |
 | `clip_drop` | `{"ref":"stone_normal"}` | Detaches the name and returns the ID. Dropping an unbound ID deletes the stored clip. |
 | `clip_status` | `{}` | Reports workspace, limits, vault usage, clipboard sequence and watcher state. |
 
 **Update a slot in one call.** Use `clip_save({"slot":"caption","text":"New caption","replace":true})` to create or replace deliberately. An existing binding is protected by default. For two agents editing the same slot, pass its last observed ID as `if_current`. A changed binding returns `slot_conflict` before capture when visible at preflight and is rechecked at commit. A replacement receipt includes `previous_id`. Add a second name with `clip_save({"slot":"backup","from_id":"<clip ID>"})`.
 
+**Version history.** `clip_list({"slot":"caption"})` lists the clips bound to a name, newest first, with `bound_at`, `unbound_at` and `current`. Restore one with `clip_save({"slot":"caption","from_id":"<clip ID>","replace":true})`. Replaced versions follow history retention, so they remain for `history_days` within `max_history_entries`. A binding made by a 1.1.0 or earlier client sharing the vault appears once this release displaces it, without `bound_at`.
+
 **Clean up and search.** `clip_drop({"ref":"caption","purge":true})` removes the name and deletes its current capture if it has no other names. Former versions follow history retention. Filtered search returns `scanned`, `candidates` and `search_complete`. Follow `next_cursor` to finish a partial search. Optional fields accept JSON null. An `invalid_argument` receipt names the field and the rule.
 
-**Three-tool profile.** For a small model driving a GUI, launch `agentclip serve --profile lite`. It gets only `clip_save({"slot":"name"})`, `clip_stage({"ref":"name"})` and `clip_list({})`. Saving the same name replaces its binding. The installer uses the full six-tool profile so the setup prompt can call `clip_status`.
+**Three-tool profile.** For a small model driving a GUI, launch `agentclip serve --profile lite`. It gets only `clip_save({"slot":"name"})`, `clip_stage({"ref":"name"})` and `clip_list({})`. Saving the same name replaces its binding. The installer uses the full seven-tool profile so the setup prompt can call `clip_status`.
 
 **Copy timing.** Observe `clip_status` before pressing Copy. Pass `after_sequence` and optionally `wait_ms` or `expect_kind` to the save. A changed sequence means some application wrote to this station. Check the receipt before advancing to the next source. An optional `if_sequence` on stage protects against overwriting a newly changed clipboard. No process reserves a future paste.
 
@@ -160,7 +163,7 @@ args = ["serve"]
 
 ### Models and desktop spreadsheets
 
-- **3D exports.** Copy the model and its companion files in Explorer. Save with `file_mode:"snapshot"` under an allowed root, stage into a destination folder, then import through the editor. The test generates its own tetrahedron OBJ and MTL in a temporary folder. After both originals were deleted, Explorer restored both files byte-for-byte. A fresh Unity 6000.3.8f1 project and Blender 4.5.9 LTS each imported four vertex positions, four triangles and the named material. Bundle nested textures and dependencies in an archive when folder structure matters. Unity Hierarchy objects, components and ZBrush SubTools use application-specific workflows. ZBrush itself is untested. [3D test source](tests/interop/models.py) · [Model import receipts](evidence/v1.1.0/interop-models.json)
+- **3D exports.** Copy the model and its companion files in Explorer. Save with `file_mode:"snapshot"` under an allowed root, stage into a destination folder, then import through the editor. The test generates its own tetrahedron OBJ and MTL in a temporary folder. After both originals were deleted, Explorer restored both files byte-for-byte. A fresh Unity 6000.3.8f1 project and Blender 4.5.9 LTS each imported four vertex positions, four triangles and the named material. To skip the Explorer paste, deliver the saved files straight into the project with `clip_deliver`. Bundle nested textures and dependencies in an archive when folder structure matters. Unity Hierarchy objects, components and ZBrush SubTools use application-specific workflows. ZBrush itself is untested. [3D test source](tests/interop/models.py) · [Model import receipts](evidence/v1.1.0/interop-models.json)
 - **Spreadsheet values.** Save a block with `clip_save({"slot":"prices","text":"Item\tQty\r\nStone\t2"})`. Select the upper-left destination cell, call `clip_stage({"ref":"prices","as":"text"})`, paste and read back the target range. A 3 × 3 block landed correctly in two Excel ranges. Excel preserved a leading-zero ID in a Text-formatted cell and converted a second ID in a General cell to a number. Preformat identifier columns as Text. Excel marked a copied formula range as protected in this test. For formulas, formatting, validation or multi-sheet edits, use the workbook API. [Excel checks and timings](evidence/v1.1.0/interop-excel.json)
 
 ### Optional trusted import root
@@ -176,6 +179,22 @@ $imports = (Resolve-Path 'C:\Art Imports').Path
 ```
 
 Use `image_path` with a PNG to import pixels. An Explorer snapshot uses `{"slot":"mesh_archive","file_mode":"snapshot"}` immediately after Copy. Directories can be referenced. Snapshots require regular local files. The file manager rejects network drives, UNC and device paths, alternate streams, SUBST drives, reparse points and offline/recall files. Normal drive-letter paths and local `\\?\C:\...` file paths are supported. Source files and their original names stay intact.
+
+### Optional delivery root
+
+`clip_deliver` writes a saved clip into a folder without the clipboard or Explorer, for example straight into a Unity project. It only writes at or beneath a delivery root chosen by the person launching the server. List roots in the vault's `config.json` so every client sharing the vault receives them, or pass `--deliver-root` at launch.
+
+```json
+{ "version": 1, "deliver_roots": ["C:\\Projects\\Game\\Assets"] }
+```
+
+```text
+clip_save({"slot":"stone"})                                after Ctrl+C on stone.fbx and its textures in Explorer
+clip_deliver({"ref":"stone","folder":"C:\\Projects\\Game\\Assets\\Stone","create_folders":true})
+clip_deliver({"ref":"stone_albedo","folder":"C:\\Projects\\Game\\Assets\\Stone","name":"stone_albedo.png"})
+```
+
+File clips deliver each file under its saved name. A snapshot delivers its frozen bytes and a reference delivers the file's current bytes. An image clip delivers its retained PNG under the `.png` name you pass. Text and HTML clips are not delivered. An existing name fails with `destination_exists` unless `if_exists:"replace"` is set. Each file is written under a temporary `.agentclip-*.tmp` name, which Unity and most importers ignore, then renamed into place, so watchers never see a partial file. Replacing keeps the destination path, so Unity keeps the asset's `.meta` GUID and its references. If a later file in a multi-file delivery fails, the error lists the files already `delivered`. Junctions, symbolic links, dot segments and the private vault are refused. The receipt lists each file's name, size, SHA-256 and whether it replaced an existing file. Like other receipts, it contains no local path.
 
 ## History, privacy and removal
 

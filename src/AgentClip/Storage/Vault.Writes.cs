@@ -133,6 +133,7 @@ internal sealed partial class Vault
                 """,("$w",policy.Workspace),("$slot",slot),("$k",row.Key));
             Exec(c,tx,"UPDATE clips SET unbound_since=NULL WHERE k=$k",("$k",row.Key));
             if (existing!=null) MarkUnbound(c,tx,existing.Key,now);
+            RecordBinding(c,tx,slot,existing,row.Key,now);
         }
         Trim(c,tx,row.Key,chargeNewItem:newData!=null);
         var receipt=BaseMeta(row);
@@ -229,6 +230,7 @@ internal sealed partial class Vault
             if (ifCurrent!=null && ifCurrent!=row.Id) throw Conflict(row.Id);
             string name=Slot(reference);
             Exec(c,tx,"DELETE FROM slots WHERE workspace=$w AND name=$name",("$w",policy.Workspace),("$name",name));
+            CloseBinding(c,tx,name,row,now);
             var remaining = Names(c,tx,row.Key);
             if (purge && remaining.Length == 0)
             {

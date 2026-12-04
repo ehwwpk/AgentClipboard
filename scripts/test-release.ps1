@@ -39,6 +39,7 @@ try {
     Run-Check $dotnet @('run','--no-build','-c','Release','--project','tests/storage/StorageChecks.csproj','--','--evidence',(Report-Path 'storage-faults'))
     Run-Check $python @('scripts/check_inventory.py',$release,'--evidence',(Report-Path 'inventory'))
     Run-Check $python @('tests/storage/verify.py',$exe,'--evidence',(Report-Path 'storage'))
+    Run-Check $python @('tests/delivery/verify.py',$exe,'--evidence',(Report-Path 'delivery'))
     foreach ($suite in @('files','native','contract','desktop')) {
         $targetArgs = if ($suite -eq 'native') { @('--exe',$exe) } else { @($exe) }
         Run-Check $python (@('tests/station.py','--',$python,"tests/$suite/verify.py") + @($targetArgs) + @('--report',(Report-Path $suite)))

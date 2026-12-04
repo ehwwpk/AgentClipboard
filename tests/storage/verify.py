@@ -132,6 +132,55 @@ class Suite:
         self.check("label match avoids damaged text decrypt", len(self.call("clip_list", {"prefix":"page", "query":"PAGE"})["items"]) == 1)
         self.check("explicit payload read reports DPAPI failure", self.call("clip_read", {"ref":"page","view":"text"}, expect=False)["code"] == "key_unavailable")
 
+    def slot_history(self):
+        ws = "history"
+        ids = [self.call("clip_save", {"slot": "rock", "text": f"rock v{i}", "replace": True}, ws=ws)["id"] for i in range(3)]
+        items = self.call("clip_list", {"slot": "Rock"}, ws=ws)["items"]
+        self.check("slot history lists every binding newest first with one current version",
+                   [x["id"] for x in items] == ids[::-1] and [x["current"] for x in items] == [True, False, False]
+                   and all("bound_at" in x for x in items) and "unbound_at" not in items[0]
+                   and all("unbound_at" in x for x in items[1:]))
+        restored = self.call("clip_save", {"slot": "rock", "from_id": ids[0], "replace": True}, ws=ws)
+        after = self.call("clip_list", {"slot": "rock"}, ws=ws)["items"]
+        self.check("restoring an earlier version rebinds it and records the rollback",
+                   restored["id"] == ids[0] and restored["previous_id"] == ids[2] and len(after) == 4
+                   and after[0]["id"] == ids[0] and after[0]["current"] and not any(x["current"] for x in after[1:]))
+        first = self.call("clip_list", {"slot": "rock", "limit": 2}, ws=ws)
+        rest = self.call("clip_list", {"slot": "rock", "limit": 2, "cursor": first["next_cursor"]}, ws=ws)
+        self.check("slot history pages with a cursor",
+                   [x["id"] for x in first["items"] + rest["items"]] == [x["id"] for x in after] and "next_cursor" not in rest)
+        crossed = self.call("clip_list", {"slot": "tree", "cursor": first["next_cursor"]}, ws=ws, expect=False)
+        plain = self.call("clip_list", {"cursor": first["next_cursor"]}, ws=ws, expect=False)
+        self.check("a history cursor is refused for another slot and for a plain listing",
+                   crossed["code"] == plain["code"] == "invalid_cursor")
+        mixed = self.call("clip_list", {"slot": "rock", "query": "rock"}, ws=ws, expect=False)
+        self.check("slot history rejects listing filters and names the field",
+                   mixed["code"] == "invalid_argument" and mixed["field"] == "query")
+        self.check("slot history is scoped to its workspace", self.call("clip_list", {"slot": "rock"}, ws="other")["items"] == [])
+        legacy = self.call("clip_save", {"slot": "tree", "text": "tree v1"}, ws=ws)["id"]
+        with contextlib.closing(self.db()) as c, c:
+            # Bindings written by 1.1.0 and earlier have no history row.
+            c.execute("DELETE FROM slot_history WHERE workspace=? AND name='tree'", (ws,))
+        newer = self.call("clip_save", {"slot": "tree", "text": "tree v2", "replace": True}, ws=ws)["id"]
+        items = self.call("clip_list", {"slot": "tree"}, ws=ws)["items"]
+        self.check("a binding made by an earlier release is recorded when it is displaced",
+                   [x["id"] for x in items] == [newer, legacy] and "bound_at" not in items[1] and "unbound_at" in items[1])
+        self.call("clip_drop", {"ref": "tree"}, ws=ws)
+        items = self.call("clip_list", {"slot": "tree"}, ws=ws)["items"]
+        self.check("detaching a slot closes its open version",
+                   len(items) == 2 and not any(x["current"] for x in items) and all("unbound_at" in x for x in items))
+        self.call("clip_drop", {"ref": newer}, ws=ws)
+        self.check("deleting a clip removes it from slot history",
+                   [x["id"] for x in self.call("clip_list", {"slot": "tree"}, ws=ws)["items"]] == [legacy])
+        with contextlib.closing(self.db()) as c, c:
+            c.execute("UPDATE clips SET unbound_since=1 WHERE id=?", (legacy,))
+        self.check("expired versions leave slot history", self.call("clip_list", {"slot": "tree"}, ws=ws)["items"] == [])
+        with contextlib.closing(self.db()) as c:
+            version = c.execute("PRAGMA user_version").fetchone()[0]
+            cascades = [row for row in c.execute("PRAGMA foreign_key_list(slot_history)") if row[2] == "clips" and row[6] == "CASCADE"]
+        self.check("slot history keeps schema version 1 for older clients and cascades with clips",
+                   version == 1 and len(cascades) == 2)
+
     def quotas(self):
         vault = self.root / "quota"
         pinned = self.call("clip_save", {"slot":"pin","text":"0123456789"},vault=vault)["id"]
@@ -210,7 +259,7 @@ def main():
         suite=Suite(args.exe,Path(folder))
         result={"tier":"extracted cross-process vault","cases":suite.tests}
         try:
-            for run in [suite.races,suite.privacy_and_pages,suite.quotas,suite.recovery]:
+            for run in [suite.races,suite.privacy_and_pages,suite.slot_history,suite.quotas,suite.recovery]:
                 run()
             result["status"]="passed"
         except Exception as error:

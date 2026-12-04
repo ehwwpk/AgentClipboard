@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fixture import Process
 
-NAMES = {"clip_save", "clip_stage", "clip_read", "clip_list", "clip_drop", "clip_status"}
+NAMES = {"clip_save", "clip_stage", "clip_deliver", "clip_read", "clip_list", "clip_drop", "clip_status"}
 
 
 def check_claude(claude, root, env):

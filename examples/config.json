@@ -1,6 +1,7 @@
 {
   "version": 1,
   "allow_roots": [],
+  "deliver_roots": [],
   "history_days": 7,
   "record_source_app": false,
   "max_history_entries": 200,

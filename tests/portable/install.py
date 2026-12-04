@@ -105,7 +105,7 @@ def run(installer, archive, public_script, claude=None, endpoint=None, model=Non
                     break
                 time.sleep(.3)
             names = sorted(v["name"] for v in catalog["tools"].values())
-            assert names == ["clip_drop", "clip_list", "clip_read", "clip_save", "clip_stage", "clip_status"]
+            assert names == ["clip_deliver", "clip_drop", "clip_list", "clip_read", "clip_save", "clip_stage", "clip_status"]
             receipt["codex_discovered_tools"] = names
             receipt["codex_auth_status"] = catalog.get("authStatus")
             started = app.ask("thread/start", {"cwd": str(root), "ephemeral": True}, timeout=40)

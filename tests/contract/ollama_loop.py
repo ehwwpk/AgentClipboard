@@ -8,7 +8,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-TOOLS = {"clip_save", "clip_stage", "clip_read", "clip_list", "clip_drop", "clip_status"}
+TOOLS = {"clip_save", "clip_stage", "clip_deliver", "clip_read", "clip_list", "clip_drop", "clip_status"}
 VALUE = "fixture \u77f3 \U0001f9f0"
 ROOT = Path(__file__).resolve().parents[2]
 

@@ -12,7 +12,7 @@ Names accept 1–64 ASCII letters, digits, periods, underscores and hyphens, beg
 
 Use `replace:true` with a slot for an intentional one-call upsert. For a conditional update use `if_current` with the last observed clip ID. Setting both guards on the same save is invalid. The service checks an existing binding before collecting clipboard or file content, then checks again in the write transaction. A changed binding returns `previous_id` on success. In `serve --profile lite`, saving the live clipboard to a named slot always upserts. The other available lite tools stage a reference and paginate named metadata.
 
-`clip_list` defaults to 20 named entries. Use `prefix`, `kind`, `scope` (`named`, `history`, `all`), `limit` (1–100), `query` and `cursor`. Results order clips by creation, newest first. Prefix and kind constrain candidates before search. Nonempty queries use literal, case-insensitive matching of labels, captured plain text and file basenames. Image data and file contents stay encrypted during search. An empty page can still have a `next_cursor`. Continue with the same filters while a cursor is present. A search pass considers at most 128 candidates and stops near 8 MiB of inspected plain data, plus at most the last candidate.
+`clip_list` defaults to 20 named entries. With `slot`, it instead lists that name's retained versions, newest first, and accepts only `limit` and `cursor`. Each item adds `bound_at`, `unbound_at` when the binding ended, and `current`. A binding without `bound_at` was made by a 1.1.0 or earlier client and recorded when displaced. History keeps the latest 64 bindings per name and lists only clips still within retention. Restore a version with `clip_save` using `from_id` and `replace:true`. Use `prefix`, `kind`, `scope` (`named`, `history`, `all`), `limit` (1–100), `query` and `cursor`. Results order clips by creation, newest first. Prefix and kind constrain candidates before search. Nonempty queries use literal, case-insensitive matching of labels, captured plain text and file basenames. Image data and file contents stay encrypted during search. An empty page can still have a `next_cursor`. Continue with the same filters while a cursor is present. A search pass considers at most 128 candidates and stops near 8 MiB of inspected plain data, plus at most the last candidate.
 
 `clip_read` defaults to metadata. For `view:"text"`, `offset` and `limit` count Unicode scalars. The default limit is 4096. The excerpt also fits 16 KiB of UTF-8. Follow `next_offset` when `truncated` is true. For `view:"files"`, `full_paths:true` applies to reference clips. A thumbnail may be smaller than 256 pixels to fit its encoded size limit.
 
@@ -21,6 +21,8 @@ For a nonempty search, `scanned` counts clips inspected on this page. `candidate
 `clip_drop` on a slot removes that binding. Other aliases continue to resolve. An ID with active slots returns `slot_in_use` with its names. Drop an unbound ID to reclaim its encrypted payload. The receipt reports outstanding managed file leases. The operation preserves the live clipboard and external files.
 
 With `purge:true` a slot drop also deletes its current clip when the last binding is removed, in the same transaction. Earlier versions retain their independent IDs and history lifetime. Existing file leases keep staged copies available to paste consumers.
+
+`clip_deliver` writes a file or image clip into `folder`, which must be at or beneath a delivery root. `as` selects `files` or `image`. The default, `auto`, prefers files. A snapshot delivers frozen bytes, and a reference delivers each file's current bytes within the snapshot limits. An image delivery requires a plain `name` ending in `.png` and writes the retained PNG stream. `create_folders:true` creates missing folders beneath the root, never the root itself. Without `if_exists:"replace"`, any existing name fails with `destination_exists` before anything is written. A folder with a delivered file's name always fails that way. Each file is written and flushed under a `.agentclip-<hex>.tmp` name in the destination, then renamed into place. A replacement swaps the directory entry, keeping the path and never writing through a link. A rename failure after earlier renames returns the original error with `delivered`, the names already published. Remaining temporary files are deleted. The receipt lists `name`, `bytes`, `sha256` and `replaced` for each file in clip order. Folder components are opened relative to their verified parent. Reparse points, dot segments and the vault directory are refused. The live clipboard is unchanged.
 
 ## Formats and destination fidelity
 
@@ -37,7 +39,7 @@ The primary kind orders files, image, HTML, then text. Stage `as:"auto"` offers 
 
 ## Policy and lifetime
 
-Set launch flags directly or place a version 1 `config.json` in the private vault directory. Restart the client or watcher after editing it. `doctor --json` shows effective bounds and number of import roots. `doctor --diagnostics --json` additionally displays local paths. [Sample configuration](../examples/config.json)
+Set launch flags directly or place a version 1 `config.json` in the private vault directory. Restart the client or watcher after editing it. `doctor --json` shows effective bounds and the number of import and delivery roots. `doctor --diagnostics --json` additionally displays local paths. [Sample configuration](../examples/config.json)
 
 | Field | Default | Scope |
 | --- | ---: | --- |
@@ -49,6 +51,7 @@ Set launch flags directly or place a version 1 `config.json` in the private vaul
 | `max_materialization_bytes` | 512 MiB | Global reservation for materialized copies |
 | `history_days`, `max_history_entries` | 7, 200 | Unnamed retention per workspace |
 | `thumbnail_side`, `max_thumbnail_bytes` | 256 px, 128 KiB | Explicit preview |
+| `allow_roots`, `deliver_roots` | none | Up to 64 local folders each for direct imports and snapshots, and for `clip_deliver`. `--allow-root` and `--deliver-root` add to them. |
 | `record_source_app` | false | Store available clipboard-owner process name and window class with the encrypted payload. Capture, metadata and stage receipts can include an advisory `source`. |
 | Direct text, read page, MCP input line | 1 MiB UTF-8, 16 KiB UTF-8, 8 MiB | Fixed tool and transport ceilings |
 
@@ -60,7 +63,7 @@ Windows may supply an 8.3 DOS spelling for part of a local path. File imports re
 
 The foreground watcher uses Windows clipboard-format notifications. History-exclusion markers block persistence before accessing source payloads. A separate cloud prohibition is retained. Staging writes history/cloud opt-outs before any content. Use a saved ID to alias a staged item.
 
-The SQLite vault enables write-ahead logging for both new and existing vaults. Connections use `synchronous=NORMAL`. Readers can continue paging while another process saves. SQLite serializes writers. A power loss can discard a recent committed transaction under this durability setting.
+Slot history lives in an additional table that references clips with cascading deletes. The schema version stays 1, so earlier releases can keep sharing the vault. The SQLite vault enables write-ahead logging for both new and existing vaults. Connections use `synchronous=NORMAL`. Readers can continue paging while another process saves. SQLite serializes writers. A power loss can discard a recent committed transaction under this durability setting.
 
 ## Recovery
 
@@ -71,6 +74,8 @@ The SQLite vault enables write-ahead logging for both new and existing vaults. C
 | `slot_conflict`, `slot_in_use` | Read the binding. Choose a different name or use a deliberate `if_current` update. Detach each active name before dropping its ID. |
 | `source_missing`, `source_unavailable` | Restore the file, capture a new reference or freeze temporary sources as snapshots. |
 | `import_root_required`, `path_denied` | Choose an ordinary local file inside a trusted folder. Restart with `--allow-root` when needed. |
+| `deliver_root_required`, `folder_missing` | Configure a delivery root, then deliver at or beneath it. Pass `create_folders:true` for missing subfolders. |
+| `destination_exists`, `name_collision` | Deliver with `if_exists:"replace"` or to another folder. Save same-named files as separate clips. |
 | `protected_clip` | Respect the source's privacy setting. Select a permitted source or alias an existing saved capture. |
 | `quota_exceeded`, `disk_full` | Inspect usage, detach and drop expendable data, free local space, or adjust the launch policy. |
 | `clipboard_busy`, `storage_busy`, `server_busy` | Let the competing operation finish. Retry a save with its original request ID. |

@@ -19,7 +19,7 @@ internal static class Program
         agentclip call <tool>              Read a UTF-8 JSON object from stdin
         agentclip --version | --help
         Options: --workspace NAME   --allow-root LOCAL_PATH (repeatable)   --profile full|lite (serve)
-                 --data-dir LOCAL_PATH   --diagnostics (doctor only)
+                 --deliver-root LOCAL_PATH (repeatable)   --data-dir LOCAL_PATH   --diagnostics (doctor only)
         """;
 
     public static async Task<int> Main(string[] args)
@@ -32,17 +32,18 @@ internal static class Program
         Console.CancelKeyPress += (_,e) => { e.Cancel = true; untilClose.Cancel(); };
         try
         {
-            var words = new List<string>(); var roots = new List<string>();
+            var words = new List<string>(); var roots = new List<string>(); var deliverRoots = new List<string>();
             string? workspace = null, root = null, profile = null; bool diagnostic = false, json = false;
             for (int i = 0; i < args.Length; i++)
             {
                 string arg = args[i];
-                if (arg is "--workspace" or "--allow-root" or "--data-dir" or "--profile")
+                if (arg is "--workspace" or "--allow-root" or "--deliver-root" or "--data-dir" or "--profile")
                 {
                     if (++i == args.Length || args[i].StartsWith("--",StringComparison.Ordinal))
                         throw ClipError.Argument($"{arg} requires a value.", arg);
                     if (arg == "--workspace" && workspace == null) workspace = args[i];
                     else if (arg == "--allow-root") roots.Add(args[i]);
+                    else if (arg == "--deliver-root") deliverRoots.Add(args[i]);
                     else if (arg == "--data-dir" && root == null) root = args[i];
                     else if (arg == "--profile" && profile == null) profile = args[i];
                     else throw ClipError.Argument($"{arg} was supplied twice.", arg);
@@ -56,7 +57,7 @@ internal static class Program
             if (profile != null && (command is not ["serve"] || profile is not ("full" or "lite")))
                 throw ClipError.Argument("--profile requires serve and accepts full or lite.", "--profile");
             if (diagnostic && command is not ["doctor"]) throw ClipError.Argument("Use --diagnostics only with doctor.");
-            var policy = Policy.Load(root,workspace,roots);
+            var policy = Policy.Load(root,workspace,roots,deliverRoots);
             using var service = new ClipService(policy);
             if (command is ["serve"])
             {
@@ -78,6 +79,7 @@ internal static class Program
                     {
                         reply.Data["vault_path"] = policy.DataDir;
                         reply.Data["allowed_roots"] = JsonWire.Strings(policy.AllowRoots);
+                        reply.Data["delivery_roots"] = JsonWire.Strings(policy.DeliverRoots);
                     }
                     if (!json)
                     {
