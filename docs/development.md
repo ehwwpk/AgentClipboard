@@ -47,7 +47,16 @@ python tests/interop/models.py "$agentClipExe" --blender "$blenderExe" --unity "
 python tests/station.py -- python tests/portable/install.py install.ps1 artifacts/AgentClipboard-1.0.0-win-x64.zip
 ```
 
-The installer check downloads the actual public release. It tests Windows PowerShell 5.1 with only System32 on PATH, a temporary Codex profile, and a separate registry key for the user PATH check. Use `--public-script <immutable installer URL>` to include the published one-command entry point.
+The installer check uses the supplied archive. Add `--public-script <immutable installer URL>` to download the public installer, release archive and pinned client payload. It runs Windows PowerShell 5.1 with only System32 on PATH, disposable Codex and Claude profiles and an isolated registry branch. It verifies registration conflicts, repeat setup, workspace inheritance and preservation of existing Claude Desktop JSON.
+
+To include real model-driven calls, supply a Claude Code executable and a running local Ollama endpoint with an installed tool-capable model. The examples below use PowerShell variables for the executable, endpoint and immutable installer URL.
+
+```powershell
+python tests/station.py -- python tests/portable/install.py install.ps1 artifacts/AgentClipboard-1.0.0-win-x64.zip --public-script $installerUrl --claude $claudeExe --ollama-endpoint $ollamaEndpoint --model qwen3:0.6b --report evidence/multi-client.json
+python tests/contract/ollama_loop.py $agentClipExe
+```
+
+The live checks ask the local model to use both Claude Code’s MCP connection and the standalone PowerShell adapter. A native edit control independently reads back a model-issued paste. The offline contract check uses a scripted inference endpoint with the real server to exercise Unicode, tool discovery and error paths. Its source hash check also catches a stale installer pin after adapter edits.
 
 The checked-in verification report lists the Windows build, browser, desktop surface, client versions and executed gates. Foreground Explorer and application-specific tests should identify their actual receiver.
 

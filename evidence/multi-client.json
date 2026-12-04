@@ -1,0 +1,78 @@
+{
+  "powershell": "5.1.26100.9711",
+  "live_release_download": true,
+  "immutable_script_download": true,
+  "desktop_codex_without_path": true,
+  "repeat_install": true,
+  "existing_config_preserved": true,
+  "invalid_zip_refused": true,
+  "claude_code": "registered",
+  "desktop_json_preserved": true,
+  "inherited_workspace_and_data_directory": true,
+  "multiple_registered_codex_servers": true,
+  "claude": {
+    "version": "2.1.334 (Claude Code)",
+    "user_scope_registration": true,
+    "status": "connected",
+    "discovered_tools": [
+      "clip_drop",
+      "clip_list",
+      "clip_read",
+      "clip_save",
+      "clip_stage",
+      "clip_status"
+    ],
+    "cloud_model_calls": 0,
+    "model_call": {
+      "provider": "local Ollama",
+      "model": "qwen3:0.6b",
+      "observed_tools": [
+        "clip_status",
+        "clip_read"
+      ],
+      "verified_workspace": "interop",
+      "read_slot_saved_by_standalone_ollama": true
+    }
+  },
+  "ollama": {
+    "version": "0.40.19",
+    "model": "qwen3:0.6b",
+    "transport": "Ollama /api/chat to live MCP stdio",
+    "observed_calls": [
+      {
+        "tool": "clip_status",
+        "ok": true,
+        "code": null
+      },
+      {
+        "tool": "clip_save",
+        "ok": true,
+        "code": null
+      },
+      {
+        "tool": "clip_stage",
+        "ok": true,
+        "code": null
+      }
+    ],
+    "answer_used_workspace": true,
+    "native_text_paste": true
+  },
+  "adapter_sha256": "5dd51835a07637007ae3eff0fcaa310272c5144f6cbd92674743106a12003cff",
+  "public_installer_url": "https://raw.githubusercontent.com/ehwwpk/copy_anything/dd2f2f70df40d5ad7f9e2c677a9b1e32e09228de/install.ps1",
+  "user_path_checked_in_private_registry": true,
+  "codex_discovered_tools": [
+    "clip_drop",
+    "clip_list",
+    "clip_read",
+    "clip_save",
+    "clip_stage",
+    "clip_status"
+  ],
+  "codex_auth_status": "unsupported",
+  "codex_verified_workspace": "interop",
+  "codex_read_slot_saved_by_standalone_ollama": true,
+  "downloaded_install_native_text_paste": true,
+  "executable_sha256": "d3e1d6ffe1866b712853c21ca925eec02c09747230a59e9dfa2022aa78beb53e",
+  "managed_sha256": "40f4cdf43d69dff62bd5d8c9ec82c79eadb55cf3b621cd145614f376ff982360"
+}

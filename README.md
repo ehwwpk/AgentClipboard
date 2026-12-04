@@ -4,13 +4,28 @@ Copy an item once and give it a name. Call `clip_save` immediately after Copy. W
 
 ## Quick install
 
-Run this in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. It downloads the v1.0.0 release, checks its SHA-256 and finds either the Codex CLI or the bundled desktop client. Open a new local Codex chat and call `clip_status({})`. Terminal users can run `agentclip doctor`.
+Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup verifies the release ZIP, registers AgentClipboard with the Codex and Claude clients it finds and installs a local Ollama command. Each client uses the same six tools, slot names and workspace.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/copy_anything/b4ed6893cbeb41f77a4d69592ed70cbebc510468/install.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/copy_anything/dd2f2f70df40d5ad7f9e2c677a9b1e32e09228de/install.ps1')))
 ```
 
-The command pins the installer to a specific source revision. Append `-Workspace capture-kingdom` to choose a workspace during first registration. [Review the pinned installer](https://github.com/ehwwpk/copy_anything/blob/b4ed6893cbeb41f77a4d69592ed70cbebc510468/install.ps1) · [Download the ZIP and checksum](https://github.com/ehwwpk/copy_anything/releases/tag/v1.0.0)
+The command pins the installer to a specific source revision. It prints a result for each client. An existing AgentClipboard registration keeps its settings. New registrations inherit a recognized workspace and data directory, or start in `default`. Append `-Workspace capture-kingdom` to choose a workspace. [Review the pinned installer](https://github.com/ehwwpk/copy_anything/blob/dd2f2f70df40d5ad7f9e2c677a9b1e32e09228de/install.ps1) · [Download the ZIP and checksum](https://github.com/ehwwpk/copy_anything/releases/tag/v1.0.0)
+
+| Where you use it | First check |
+| --- | --- |
+| **Codex CLI or desktop** | Open a new local chat. Ask “Use `clip_status` and tell me the workspace.” |
+| **Claude Code** | Start a new session. Open `/mcp` to see `agentclipboard`, then ask the same question. Setup uses Claude’s user scope. |
+| **Claude Desktop on Windows** | Fully quit and reopen the app. In a new chat, ask the same question. The installer adds the server to the desktop JSON configuration. |
+| **Ollama directly** | Start Ollama with a local model that supports tools. In PowerShell run the command below. |
+
+```powershell
+agentclip-ollama -Model qwen3:0.6b -Prompt 'Use clip_status and tell me the workspace.'
+```
+
+`ollama list` shows your installed models. If you want the small model used in verification, run `ollama pull qwen3:0.6b` once. For automation, `-Json` returns the answer and the actual tool calls. Check that the expected call has `ok: true` before treating an action as complete. `-Stdin` accepts a UTF-8 prompt from another process. The adapter reads instructions and JSON schemas from the running MCP server on every invocation and sends tool receipts back to the model through Ollama’s local API. A Claude Code session using Ollama as its model provider can use the Claude Code registration directly. [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling) · [Claude Code with Ollama](https://docs.ollama.com/integrations/claude-code) · [Claude Code MCP](https://code.claude.com/docs/en/mcp)
+
+Try a handoff across two clients. In the first, ask “Save the text `Copper 17` in slot `handoff`.” In the second, ask “Read the text in slot `handoff`.” To paste it, ask the second client to stage `handoff` as text, focus an empty text field, press Ctrl+V and verify the characters. Both clients need the same Windows account, workspace and data directory. Clipboard staging and pasting also require the same window station. [Cross-client verification](evidence/multi-client.json)
 
 ## Save and paste by name
 
@@ -32,7 +47,7 @@ To paste the meshes, focus the receiving folder, stage `mesh_files` and paste. S
 
 ## Installation options
 
-The installer adds `agentclip` to your user PATH and installs under `%LOCALAPPDATA%\Programs\AgentClipboard\1.0.0`. An existing MCP configuration takes precedence. The executable is unsigned.
+The installer puts `agentclip` and `agentclip-ollama` on your user PATH under `%LOCALAPPDATA%\Programs\AgentClipboard`. The executable is unsigned. SHA-256 checks cover the binary distribution and the separate PowerShell Ollama adapter. The setup uses the harnesses and models already installed on the machine.
 
 From a source checkout, run the following in Windows PowerShell 5.1 or PowerShell 7.
 
@@ -41,7 +56,9 @@ From a source checkout, run the following in Windows PowerShell 5.1 or PowerShel
 agentclip doctor --workspace capture-kingdom
 ```
 
-For a local copy of the official ZIP, pass `-Archive .\AgentClipboard-1.0.0-win-x64.zip`. Use `-NoRegister` for CLI-only setup and `-NoPath` to launch by absolute path. The default workspace is `default`. Start a new local Codex chat for tool discovery. The MCP list can show `enabled` and `Auth Unsupported` together for this local stdio server. It uses your signed-in Windows account. [Installer source](install.ps1)
+- To select clients, append `-Clients ClaudeCode,Ollama` or any combination of `Codex`, `ClaudeCode`, `ClaudeDesktop` and `Ollama`. Rerun setup after installing another client. `-DataDirectory 'D:\AgentClipboard'` selects a shared vault for newly configured clients.
+- For offline installation, use a source checkout and `-Archive .\AgentClipboard-1.0.0-win-x64.zip`. The checkout supplies `clients\ollama.ps1`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
+- Other local MCP hosts can import or adapt the generated `clients\agentclipboard.mcp.json` printed by setup. It contains the executable path and stdio arguments. Standalone Ollama UIs manage their own tool connections. Codex may show `enabled` together with `Auth Unsupported` for local stdio. [Installer source](install.ps1) · [Local MCP clients](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 
 ### Manual extraction and registration
 
@@ -137,7 +154,7 @@ Named slots persist. Unnamed captures, detached versions and watcher items defau
 
 Payloads, paths, file names and request receipts use Windows current-user DPAPI. Workspace and slot names, sizes, kinds, dimensions and timestamps are visible local metadata. An application running as you can access your clipboard and may be able to decrypt your vault. History opt-outs block both explicit and automatic capture. Staged items carry Windows history and cloud opt-outs. A saved ID is the supported way to alias a staged clip. Logical deletion does not guarantee forensic erasure.
 
-Remove the client registration with `codex mcp remove agentclipboard`, or use `& $codexCli mcp remove agentclipboard` with the desktop executable from the manual setup above. Stop any watcher and close clients. To uninstall the program, remove its version directory from your user PATH and delete that program directory. To remove local data intentionally, use Explorer to inspect `%LOCALAPPDATA%\AgentClipboard` (or the custom `--data-dir`). Deleting that directory removes all workspaces and materialized copies. Allow outstanding pastes and promised file leases to finish first.
+Remove a Codex registration with `codex mcp remove agentclipboard`, or use the desktop executable from the manual setup above. For Claude Code, run `claude mcp remove --scope user agentclipboard`. For Claude Desktop, quit the app and remove the `agentclipboard` member from `mcpServers` in its configuration. Stop any watcher and close clients. Remove the program’s version and `clients` directories from your user PATH, then delete those program directories. The separate data directory at `%LOCALAPPDATA%\AgentClipboard` (or the custom `--data-dir`) contains the workspaces and materialized files. Allow outstanding pastes and file leases to finish before deleting that data.
 
 See [contract and limits](docs/contract.md) for error recovery, configuration, search and fidelity details. The source checkout carries the release report and raw receipts in `evidence/`. [Build and verification instructions](docs/development.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
