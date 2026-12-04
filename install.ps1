@@ -242,11 +242,17 @@ function Enable-Version {
         throw 'A newer version or unrecognized launcher configuration already exists in this installation.'
     }
     $launcher = Join-Path $destination 'agentclip-launcher.exe'
-    if ([IO.File]::Exists($exe) -and (Get-Sha256 $exe) -ne (Get-Sha256 $launcher)) {
-        # Version 1 launchers share the same pointer format. Keep a verified running launcher across upgrades.
+    $installedHash = if ([IO.File]::Exists($exe)) { Get-Sha256 $exe }
+    if ($installedHash -and $installedHash -ne (Get-Sha256 $launcher)) {
         if (!$old) { throw 'The launcher path already contains an unrecognized executable.' }
+        # A running launcher may survive multiple upgrades. Both released launchers read bin/current.txt.
+        $retainedHashes = @(
+            '24c8bd97388a3ba8550f8df6c24d5a95263851b19db9b16a12ddae49c51f087f' # 1.1.0
+            '1c87416b1c1cd98641d2313234d146b09a66459ce43fc0995ff58ac9450c78a9' # 1.2.0
+        )
         $previous = Join-Path (Join-Path $base $old) 'agentclip-launcher.exe'
-        if (!(Test-Path -LiteralPath $previous -PathType Leaf) -or (Get-Sha256 $exe) -ne (Get-Sha256 $previous)) {
+        if ($installedHash -notin $retainedHashes -and
+            (!(Test-Path -LiteralPath $previous -PathType Leaf) -or $installedHash -ne (Get-Sha256 $previous))) {
             throw 'The installed launcher differs from its versioned copy.'
         }
     } else { Install-VerifiedFile $launcher $exe }

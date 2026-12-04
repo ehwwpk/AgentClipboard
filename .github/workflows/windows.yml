@@ -41,6 +41,7 @@ jobs:
           if ($digest -cne $pin -or $digest -cne $checksum) { throw 'Published ZIP SHA-256 differs from the installer or checksum asset.' }
           [IO.Compression.ZipFile]::ExtractToDirectory($zip, (Join-Path $PWD 'artifacts/build-published'))
           Write-Output "Testing $name SHA-256 $digest"
+          python tests/portable/retained_launcher.py install.ps1 $zip
       - name: Isolated storage integrity checks
         shell: pwsh
         run: |
