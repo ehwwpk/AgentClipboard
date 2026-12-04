@@ -59,7 +59,7 @@
     "native_text_paste": true
   },
   "adapter_sha256": "5dd51835a07637007ae3eff0fcaa310272c5144f6cbd92674743106a12003cff",
-  "public_installer_url": "https://raw.githubusercontent.com/ehwwpk/copy_anything/dd2f2f70df40d5ad7f9e2c677a9b1e32e09228de/install.ps1",
+  "public_installer_url": "https://raw.githubusercontent.com/ehwwpk/AgentClipboard/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1",
   "user_path_checked_in_private_registry": true,
   "codex_discovered_tools": [
     "clip_drop",
