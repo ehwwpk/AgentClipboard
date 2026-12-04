@@ -24,7 +24,10 @@ class Suite:
         self.vault = root / "private vault"
         self.imports = root / "Art Imports"
         self.assets = root / "Game Project" / "Assets"
-        for folder in (self.imports, self.assets):
+        # The server runs from its own folder on the same volume, so a rename resolved against the
+        # working directory would succeed there instead of failing across volumes.
+        self.cwd = root / "server working folder"
+        for folder in (self.imports, self.assets, self.cwd):
             folder.mkdir(parents=True)
         self.tests: list[str] = []
 
@@ -38,7 +41,8 @@ class Suite:
                    "--allow-root", str(self.imports)]
         for root in [self.assets] if deliver is None else deliver:
             command += ["--deliver-root", str(root)]
-        proc = subprocess.run(command, input=json.dumps(args, ensure_ascii=False).encode(), capture_output=True, timeout=30)
+        proc = subprocess.run(command, input=json.dumps(args, ensure_ascii=False).encode(), capture_output=True,
+                              timeout=30, cwd=self.cwd)
         try:
             receipt = json.loads(proc.stdout)
         except (ValueError, UnicodeError) as error:
@@ -78,6 +82,8 @@ class Suite:
         self.check("a snapshot delivers byte-identical files after its sources are deleted",
                    receipt["id"] == saved["id"] and receipt["state"] == "delivered"
                    and {p.name: p.read_bytes() for p in target.iterdir()} == originals)
+        self.check("delivered files are renamed in their folder, never into the server's working directory",
+                   not any(self.cwd.iterdir()))
         self.check("the receipt lists name, size, SHA-256 and replacement in clip order without a local path",
                    [(f["name"], f["bytes"], f["sha256"], f["replaced"]) for f in receipt["files"]] ==
                    [(n, len(b), hashlib.sha256(b).hexdigest(), False) for n, b in originals.items()]

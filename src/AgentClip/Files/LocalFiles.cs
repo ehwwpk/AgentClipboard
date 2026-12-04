@@ -303,22 +303,26 @@ internal static class LocalFiles
         return true;
     }
 
-    // Rename within the file's current directory. A simple name with no root handle never
-    // re-resolves a path, and replacing swaps the directory entry without following links.
+    // Rename within the file's current directory. At the native layer a simple name with no root
+    // handle renames in place without resolving any path, and replacing swaps the directory entry
+    // without following links. SetFileInformationByHandle(FileRenameInfo) cannot be used here:
+    // kernelbase converts every name to a DOS path first, so a bare name resolves against the
+    // process's current directory and the file would move there or fail across volumes.
     internal static unsafe void RenameInPlace(SafeFileHandle file, string name, bool replace)
     {
         ValidateName(name);
         int nameBytes = checked(name.Length * sizeof(char));
         int nameOffset = (int)Marshal.OffsetOf<RenameHeader>(nameof(RenameHeader.FileNameLength)) + sizeof(uint);
-        int size = Math.Max(sizeof(RenameHeader), nameOffset + nameBytes + sizeof(char));
+        int size = Math.Max(sizeof(RenameHeader), nameOffset + nameBytes);
         byte* buffer = stackalloc byte[size];
         new Span<byte>(buffer, size).Clear();
         var header = (RenameHeader*)buffer;
         header->ReplaceIfExists = replace ? 1u : 0u;
         header->FileNameLength = (uint)nameBytes;
         name.AsSpan().CopyTo(new Span<char>(buffer + nameOffset, name.Length));
-        if (SetFileInformationByHandle(file, FileRenameInfo, buffer, (uint)size)) return;
-        int error = Marshal.GetLastWin32Error();
+        int status = NtSetInformationFile(file, out _, buffer, (uint)size, FileRenameInformation);
+        if (status >= 0) return;
+        int error = (int)RtlNtStatusToDosError(status);
         throw error is 80 or 183 ? DestinationExists() : FromError(error);
     }
 
@@ -505,13 +509,17 @@ internal static class LocalFiles
     { public uint Length; public IntPtr Root; public UnicodeString* Name; public uint Flags; public IntPtr Security, Quality; }
     [StructLayout(LayoutKind.Sequential)] private struct IoStatus { public IntPtr Status; public nuint Information; }
     [StructLayout(LayoutKind.Sequential)] private struct FileDisposition { public byte DeleteFile; }
-    // FILE_RENAME_INFO without its trailing WCHAR array. The name starts right after FileNameLength.
+    // FILE_RENAME_INFORMATION without its trailing WCHAR array. The name starts right after
+    // FileNameLength and needs no terminator.
     [StructLayout(LayoutKind.Sequential)] private struct RenameHeader
     { public uint ReplaceIfExists; public IntPtr RootDirectory; public uint FileNameLength; }
-    private const int FileRenameInfo = 3;
+    private const int FileRenameInformation = 10;
 
     [DllImport("ntdll.dll")]
     private static extern unsafe int NtQueryInformationFile(SafeFileHandle handle, out IoStatus status,
+        void* information, uint length, int informationClass);
+    [DllImport("ntdll.dll", ExactSpelling = true)]
+    private static extern unsafe int NtSetInformationFile(SafeFileHandle handle, out IoStatus status,
         void* information, uint length, int informationClass);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern uint QueryDosDeviceW(string name, [Out] char[] result, uint capacity);
@@ -527,8 +535,6 @@ internal static class LocalFiles
     [DllImport("kernel32.dll")] private static extern uint GetFileType(SafeFileHandle file);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetFileInformationByHandle(SafeFileHandle file, int kind, ref FileDisposition data, uint length);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern unsafe bool SetFileInformationByHandle(SafeFileHandle file, int kind, void* data, uint length);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool FlushFileBuffers(SafeFileHandle file);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
