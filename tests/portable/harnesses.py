@@ -53,11 +53,14 @@ def check_claude(claude, root, env):
 
     try:
         control("initialize", "start")
-        for attempt in range(10):
+        deadline = time.monotonic() + 30
+        attempt = 0
+        while True:
             servers = control("mcp_status", str(attempt)).get("mcpServers", [])
             found = next((v for v in servers if v.get("name") == "agentclipboard"), {})
-            if found.get("status") == "connected" and found.get("tools"):
+            if (found.get("status") == "connected" and found.get("tools")) or time.monotonic() >= deadline:
                 break
+            attempt += 1
             time.sleep(.4)
         names = {t["name"] for t in found.get("tools", [])}
         assert names == NAMES, (found.get("status"), sorted(names))

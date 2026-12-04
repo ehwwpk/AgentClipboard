@@ -116,7 +116,9 @@ def run(installer, archive, public_script, claude=None, endpoint=None, model=Non
                 result = response["result"]["structuredContent"]
                 assert result["ok"], result.get("code")
                 return result
-            assert codex_call("clip_status", {})["workspace"] == "interop"
+            status = codex_call("clip_status", {})
+            assert status["workspace"] == "interop" and status["version"] == receipt["version"]
+            receipt["codex_live_version"] = status["version"]
             if upgrade_clip:
                 data = codex_call("clip_read", {"ref":"upgrade_check","view":"text"})
                 assert data["id"] == upgrade_clip and data["text"] == "before upgrade"

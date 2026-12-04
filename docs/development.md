@@ -26,6 +26,8 @@ $python = (Get-Command python).Source
 python tests/station.py -- $python tests/desktop/handoff_benchmark.py $agentClipExe --codex $codexCli --model gpt-6.2-sol --pairs 3 --report handoff.json
 ```
 
+To keep an actual old MCP connection open across an upgrade, run `python tests/portable/live_upgrade.py OLD_INSTALLER OLD_ZIP NEW_INSTALLER NEW_ZIP`. The fixture checks both connections and the slot's original ID and text in a disposable installation.
+
 For an ordinary storage-only check with the portable executable, run `python tests/storage/verify.py <absolute-exe-path>`. For just the desktop demonstration use the following command from the source directory.
 
 ```powershell

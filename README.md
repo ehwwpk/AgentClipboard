@@ -172,7 +172,7 @@ args = ["serve"]
 
 ### Optional trusted import root
 
-Explorer reference capture works out of the box. Direct path inputs, image imports and file snapshots require a local folder chosen by the person launching the server.
+Explorer reference capture works out of the box. Direct file inputs, image imports and file snapshots use an approved import folder. For an explicit file or image, an agent can request Windows confirmation with `approve_as`. An operator can also supply `--allow-root` at launch.
 
 ```powershell
 # Choose an existing local folder containing the exports you want to import.

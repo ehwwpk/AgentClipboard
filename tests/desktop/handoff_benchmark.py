@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import random
+import re
 import shutil
 import statistics
 import subprocess
@@ -27,6 +28,32 @@ def png(pixels, size):
     buf = io.BytesIO()
     Image.frombytes("RGB",size,pixels).save(buf,format="PNG")
     return buf.getvalue()
+
+
+def call_receipt(call):
+    entry = {"tool":call.get("tool"), "status":call.get("status")}
+    # Keep only bounded argument labels and error codes from the synthetic MCP. Never include payloads.
+    if entry["tool"] in ("clip_save", "clip_stage"):
+        args = call.get("arguments") or {}
+        if isinstance(args, dict):
+            for field in ("slot", "ref", "as", "expect_kind"):
+                val = args.get(field)
+                if isinstance(val, str) and re.fullmatch(r"[A-Za-z0-9_.:@-]{1,64}", val):
+                    entry[field] = val
+        result = call.get("result") or {}
+        receipt = result.get("structuredContent") or result.get("structured_content") or {}
+        if not receipt:
+            for block in result.get("content", []):
+                if block.get("type") == "text":
+                    try: receipt = json.loads(block["text"])
+                    except (ValueError, KeyError): continue
+                    break
+        if isinstance(receipt, dict):
+            for field in ("code", "field"):
+                val = receipt.get(field)
+                if isinstance(val, str) and re.fullmatch(r"[a-z_$]{1,64}", val):
+                    entry[field] = val
+    return entry
 
 
 def driver(root, role, route):
@@ -117,7 +144,7 @@ def agent(codex, exe, root, role, route, model):
         raise RuntimeError(f"Codex {role} did not finish with usage: {errors}")
     u=usage[0]
     return {"role":role,"seconds":seconds,"calls":len(calls),"tool_errors":sum(c.get("status")=="failed" for c in calls),
-            "tools":[{"tool":c.get("tool"),"status":c.get("status")} for c in calls],
+            "tools":[call_receipt(c) for c in calls],
             "input_tokens":u["input_tokens"],"cached_input_tokens":u["cached_input_tokens"],
             "uncached_input_tokens":u["input_tokens"]-u["cached_input_tokens"],"output_tokens":u["output_tokens"]}
 
