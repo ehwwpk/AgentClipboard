@@ -5,7 +5,7 @@ Install the checksummed Windows release and connect local Codex, Claude and Olla
 .EXAMPLE
 .\install.ps1 -Workspace art -Clients ClaudeCode,Ollama
 .EXAMPLE
-.\install.ps1 -Archive .\AgentClipboard-2.0.0-win-x64.zip -NoRegister -NoPath
+.\install.ps1 -Archive .\AgentClipboard-2.1.0-win-x64.zip -NoRegister -NoPath
 #>
 [CmdletBinding()]
 param(
@@ -19,8 +19,8 @@ param(
     [switch]$NoPath
 )
 $ErrorActionPreference = 'Stop'
-$version = '2.0.0'
-$expectedHash = '9524edd6fee9b0c3b718131b1a8d65b9967a3c08862ba62a9b3a6ffa85528a3d'
+$version = '2.1.0'
+$expectedHash = '57959d953ad328cf18ff57f45d96f1f30cb799370f0277d94e92d700f4dbf883'
 $zipName = "AgentClipboard-$version-win-x64.zip"
 $releaseUrl = "https://github.com/ehwwpk/AgentClipboard/releases/download/v$version/$zipName"
 $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
