@@ -12,7 +12,7 @@
     "unregister removes only the isolated test registration"
   ],
   "client": "codex-cli 0.173.0-alpha.4.1",
-  "registered_command": "codex mcp add agentclipboard -- <extracted-agentclip.exe> serve --workspace capture-kingdom",
+  "registered_command": "codex mcp add agentclipboard -- <extracted-agentclip.exe> serve --data-dir <temporary-vault>",
   "discovery_method": "mcpServerStatus/list",
   "model_requests": 0,
   "disposable_client_profile": true,

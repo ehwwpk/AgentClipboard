@@ -81,7 +81,7 @@ internal static class Program
                         Console.WriteLine("AgentClipboard "+Version+" · local diagnostics");
                         Console.WriteLine(reply.Data.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                         Console.WriteLine("Register from the extracted directory in PowerShell:");
-                        Console.WriteLine("codex mcp add agentclipboard -- (Resolve-Path .\\agentclip.exe).Path serve --workspace capture-kingdom");
+                        Console.WriteLine($"codex mcp add agentclipboard -- (Resolve-Path .\\agentclip.exe).Path serve --workspace {policy.Workspace}");
                         if ((bool?)reply.Data["clipboard_available"] != true)
                             Console.WriteLine("Start the executable under the same signed-in Windows desktop as your UI driver.");
                         return (bool?)reply.Data["ok"] == true ? 0 : 1;

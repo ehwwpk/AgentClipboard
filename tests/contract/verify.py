@@ -41,7 +41,7 @@ class Contract:
         self.exe = exe.resolve(strict=True)
         self.base = base
         self.vault = base / "private vault"
-        self.argv = [str(self.exe),"serve","--workspace","capture-kingdom","--data-dir",str(self.vault)]
+        self.argv = [str(self.exe),"serve","--workspace","contract-test","--data-dir",str(self.vault)]
         self.witness = Witness()
         self.passed = []
         self.details = {}
@@ -110,6 +110,14 @@ class Contract:
                     async def call(name,args,error=None):
                         obj = await client.call_tool(name,args)
                         return self.validate(name,args,obj,error)
+                    phrase = "setup-check-" + uuid.uuid4().hex
+                    fresh = await call("clip_save", {"text": phrase})
+                    try:
+                        readback = await call("clip_read", {"ref": fresh["id"], "view": "text"})
+                        assert readback["text"] == phrase
+                    finally:
+                        await call("clip_drop", {"ref": fresh["id"]})
+                    self.check("agent setup text round-trip preserves the current clipboard", source_seq == native_sequence())
                     await call("clip_save",{"after_sequence":token,"wait_ms":0},"clipboard_unchanged")
                     self.check("SDK server and the independent fixture share one private station", True)
 
@@ -230,7 +238,7 @@ class Contract:
             modern=wire.ask("tools/list",{"_meta":META})["result"]
             self.check("current revision lists all six tools", {t["name"] for t in modern["tools"]}==EXPECTED)
             status=wire.ask("tools/call",{"_meta":META,"name":"clip_status","arguments":{}})["result"]["structuredContent"]
-            self.check("current revision invokes real structured tools", status["ok"] and status["workspace"]=="capture-kingdom")
+            self.check("current revision invokes real structured tools", status["ok"] and status["workspace"]=="contract-test")
             # Fresh process sees the immutable slot saved by the prior SDK server.
             got=wire.ask("tools/call",{"_meta":META,"name":"clip_read","arguments":{"ref":"stone_albedo"}})["result"]
             self.check("another transport process resolves retained PNG metadata", got["structuredContent"]["width"]==512)

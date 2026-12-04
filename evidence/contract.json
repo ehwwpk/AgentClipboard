@@ -1,6 +1,6 @@
 {
   "tier": "mcp-contract",
-  "passed": 29,
+  "passed": 30,
   "failed": 0,
   "checks": [
     "doctor preserves the external clipboard sequence",
@@ -9,6 +9,7 @@
     "exactly six documented tools",
     "all input and output schemas validate in both dialects",
     "server startup and discovery preserve native clipboard",
+    "agent setup text round-trip preserves the current clipboard",
     "SDK server and the independent fixture share one private station",
     "packaged server runs with non-elevated standard user rights",
     "all CLR host libraries load from the portable directory",
@@ -43,12 +44,12 @@
     "integrity_rid": 8192
   },
   "network_sampling": {
-    "samples": 178,
+    "samples": 192,
     "endpoints": 0,
     "remote_endpoints": 0,
     "listener_samples": 0
   },
-  "validated_tool_results": 20,
+  "validated_tool_results": 23,
   "modern_protocol": "2026-07-28",
   "legacy_protocol": "2025-03-26",
   "original_png_sha256": "cbf997f8adfb3f24d963174e42e2cf4d8752f82e0de9e2d5f548504115672f6d"

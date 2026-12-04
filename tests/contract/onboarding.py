@@ -38,7 +38,7 @@ def run(exe, codex, base):
     version=cli("--version")
     check("isolated temporary Codex profile initially has no external MCP registrations",
           not any(r.get("name")=="agentclipboard" for r in cli("mcp","list","--json",json_output=True)))
-    args=["serve","--workspace","capture-kingdom"]
+    args=["serve","--data-dir",str(base/"private vault")]
     cli("mcp","add","agentclipboard","--",str(exe),*args)
     try:
         got=cli("mcp","get","agentclipboard","--json",json_output=True)
@@ -82,7 +82,7 @@ def run(exe, codex, base):
     check("unregister removes only the isolated test registration",
           not any(v["name"]=="agentclipboard" for v in cli("mcp","list","--json",json_output=True)))
     return {"tier":"codex-onboarding","passed":len(passed),"failed":0,"checks":passed,"client":version,
-            "registered_command":"codex mcp add agentclipboard -- <extracted-agentclip.exe> serve --workspace capture-kingdom",
+            "registered_command":"codex mcp add agentclipboard -- <extracted-agentclip.exe> serve --data-dir <temporary-vault>",
             "discovery_method":"mcpServerStatus/list","model_requests":0,
             "disposable_client_profile":True,"observed":discovery,
             "executable_sha256":hashlib.sha256(exe.read_bytes()).hexdigest(),

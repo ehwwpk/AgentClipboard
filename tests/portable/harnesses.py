@@ -1,4 +1,5 @@
 """Optional live Claude Code and Ollama acceptance checks with disposable profiles."""
+import hashlib
 import json
 import os
 import queue
@@ -82,19 +83,23 @@ def check_claude_local_model(claude, root, env, endpoint, model):
     args = [claude, "-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
             "--tools", "", "--model", model, "--max-turns", "5", "--system-prompt",
             "Use the clipboard tool for clipboard facts. Report its result concisely."]
+    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
+    section = readme.split("### Give this to your agent\n", 1)[1]
+    setup_prompt = section.split("```text\n", 1)[1].split("\n```", 1)[0]
     checks = [
-        ("clip_status", "with empty arguments", "workspace", "interop"),
-        ("clip_read", 'with arguments {"ref":"model_check","view":"text"}', "text", "Copper 17"),
+        ("clip_status", setup_prompt, "workspace", "interop"),
+        ("clip_read", 'Call mcp__agentclipboard__clip_read with {"ref":"model_check","view":"text"}. Return the text field.',
+         "text", "Copper 17"),
     ]
     verified_tools = []
-    for name, arguments, field, expected in checks:
+    prompt_receipt = {}
+    for name, prompt, field, expected in checks:
         tool = "mcp__agentclipboard__" + name
-        prompt = f"Call {tool} exactly once, {arguments}. Return the {field} field from the result."
         completed = subprocess.run([*args, "--allowedTools", tool, "--", prompt], cwd=root, env=local,
                                    capture_output=True, timeout=180, check=True)
         call_ids = set()
-        for line in completed.stdout.splitlines():
-            event = json.loads(line)
+        events = [json.loads(line) for line in completed.stdout.splitlines()]
+        for event in events:
             for part in event.get("message", {}).get("content", []):
                 if part.get("type") == "tool_use" and part.get("name") == tool:
                     call_ids.add(part["id"])
@@ -109,7 +114,19 @@ def check_claude_local_model(claude, root, env, endpoint, model):
             if name in verified_tools:
                 break
         assert name in verified_tools, f"Claude Code did not receive the expected {field} from {name}."
+        if name == "clip_status":
+            answer = next(e["result"] for e in events if e.get("type") == "result" and e.get("subtype") == "success")
+            try:
+                reported, _ = json.JSONDecoder().raw_decode(answer[answer.index("{"):])
+            except ValueError:
+                reported = None
+            prompt_receipt = {"sha256": hashlib.sha256(setup_prompt.encode()).hexdigest(),
+                              "workspace": receipt["workspace"], "clipboard_available": receipt["clipboard_available"],
+                              "assistant_returned_matching_json": isinstance(reported, dict) and
+                              reported.get("workspace") == receipt["workspace"] and
+                              reported.get("clipboard_available") is receipt["clipboard_available"]}
     return {"provider": "local Ollama", "model": model, "observed_tools": verified_tools,
+            "readme_setup_prompt": prompt_receipt,
             "verified_workspace": "interop", "read_slot_saved_by_standalone_ollama": True}
 
 

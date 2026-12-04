@@ -31,7 +31,7 @@ SLOTS={"image":"stone_albedo","text":"generation_prompt","files":"mesh_files"}
 
 class Client:
     def __init__(self,exe,vault):
-        self.p=subprocess.Popen([str(exe),"serve","--workspace","capture-kingdom","--data-dir",str(vault)],
+        self.p=subprocess.Popen([str(exe),"serve","--workspace","desktop-test","--data-dir",str(vault)],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         self.serial=0
         self.bytes=0

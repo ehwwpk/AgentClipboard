@@ -18,9 +18,11 @@ jobs:
         run: |
           dotnet restore tests/storage/StorageChecks.csproj --locked-mode
           dotnet run --project tests/storage/StorageChecks.csproj --no-restore -c Release
-      - name: Check the Ollama adapter against the released MCP contract
+      - name: Check the CLI workspace hint and Ollama tool calls
         shell: pwsh
         run: |
           $program = Get-ChildItem artifacts/build-*/AgentClipboard/agentclip.exe | Select-Object -First 1
+          $hint = & $program.FullName doctor --workspace onboarding-check --data-dir (Join-Path $env:RUNNER_TEMP 'agentclip-onboarding') | Select-String '^codex mcp add '
+          if ($LASTEXITCODE -ne 0 -or "$hint" -notmatch ' --workspace onboarding-check$') { throw 'Incorrect workspace in the doctor registration example.' }
           python tests/contract/ollama_loop.py $program.FullName
 

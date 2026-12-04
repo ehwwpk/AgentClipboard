@@ -4,7 +4,7 @@ Each successful MCP call returns a JSON object in `structuredContent` and the sa
 
 ## Names, storage and reads
 
-Names accept 1–64 ASCII letters, digits, periods, underscores and hyphens, beginning with a letter or digit. They normalize to lowercase. The prefix `clip_` identifies reserved UUID-based clip IDs. Every lookup belongs to one workspace. Select `--workspace capture-kingdom` to share a game workspace across clients. The default is `default`.
+Names accept 1–64 ASCII letters, digits, periods, underscores and hyphens, beginning with a letter or digit. They normalize to lowercase. The prefix `clip_` identifies reserved UUID-based clip IDs. A workspace groups clips inside the local vault. Clients using the same Windows account, data directory and workspace can read each other’s slots. The default workspace is `default`. Select a different group with an option such as `--workspace shared`.
 
 `clip_save` accepts the live clipboard or one explicit source, `text`, `image_path`, `files` or `from_id`. Clipboard-only options are `after_sequence`, `wait_ms`, `expect_kind` and `require_all_supported`. A wait requires an observation. It defaults to 750 ms and accepts 0–5000 ms. `file_mode` applies to file selections. `if_current` requires a slot. Direct saves preserve the active clipboard. A slot conflict includes the competing ID when one exists. A successful ordinary replacement creates a fresh ID. `from_id` preserves the existing ID.
 

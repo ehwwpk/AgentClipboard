@@ -2,7 +2,7 @@
   "mcpServers": {
     "agentclipboard": {
       "command": "C:\\Tools\\AgentClipboard\\agentclip.exe",
-      "args": ["serve", "--workspace", "capture-kingdom"]
+      "args": ["serve"]
     }
   }
 }

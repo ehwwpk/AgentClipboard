@@ -10,7 +10,19 @@ Run this once in Windows PowerShell 5.1 or PowerShell 7 on Windows 11 x64. Setup
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ehwwpk/AgentClipboard/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1')))
 ```
 
-The command pins the installer to a specific source revision. It prints a result for each client. An existing AgentClipboard registration keeps its settings. New registrations inherit a recognized workspace and data directory, or start in `default`. Append `-Workspace capture-kingdom` to choose a workspace. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1) · [Download the ZIP and checksum](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.0.0)
+The installer prints a result for each client. New registrations inherit a recognized workspace and data directory, or start in `default`. A workspace is a label for a group of clips. To create a separate group, choose a name such as `-Workspace shared`. [Review the pinned installer](https://github.com/ehwwpk/AgentClipboard/blob/8c6ccb3d14c33748183e73565e600688c85cae0c/install.ps1) · [Download the ZIP and checksum](https://github.com/ehwwpk/AgentClipboard/releases/tag/v1.0.0)
+
+### Give this to your agent
+
+```text
+Set up AgentClipboard for this Windows 11 x64 user. If this client already lists the clipboard tools, reuse that connection. Otherwise run the pinned PowerShell command at https://github.com/ehwwpk/AgentClipboard#quick-install on my desktop and reconnect this client. Keep the workspace chosen by the installer.
+
+Call mcp__agentclipboard__clip_status (clip_status) exactly once, with empty arguments. Return the workspace and clipboard_available fields from the tool result as JSON.
+```
+
+Use the tool receipt when an agent summarizes its answer in prose. For a quick save/read check, have it save a unique made-up phrase with `clip_save({"text":"..."})`, read the returned `id` with `clip_read({"ref":"<id>","view":"text"})`, compare the text exactly, then remove that ID with `clip_drop({"ref":"<id>"})`. This checks storage and retrieval while preserving the current Windows clipboard and existing named slots.
+
+### First check by client
 
 | Where you use it | First check |
 | --- | --- |
@@ -18,6 +30,8 @@ The command pins the installer to a specific source revision. It prints a result
 | **Claude Code** | Start a new session. Open `/mcp` to see `agentclipboard`, then ask the same question. Setup uses Claude’s user scope. |
 | **Claude Desktop on Windows** | Fully quit and reopen the app. In a new chat, ask the same question. The installer adds the server to the desktop JSON configuration. |
 | **Ollama directly** | Start Ollama with a local model that supports tools. In PowerShell run the command below. |
+| **Another local MCP client** | Copy the stdio command and arguments from the `McpConfig` file printed by setup. Reload the client’s tools and call `clip_status`. |
+| **Shell-only agent** | Run the installed executable with `doctor --json` and the configured workspace and data directory. Report this as a CLI check. A remote-only session needs a process on the Windows desktop to reach its clipboard. |
 
 ```powershell
 agentclip-ollama -Model qwen3:0.6b -Prompt 'Use clip_status and tell me the workspace.'
@@ -52,13 +66,12 @@ The installer puts `agentclip` and `agentclip-ollama` on your user PATH under `%
 From a source checkout, run the following in Windows PowerShell 5.1 or PowerShell 7.
 
 ```powershell
-.\install.ps1 -Workspace capture-kingdom
-agentclip doctor --workspace capture-kingdom
+.\install.ps1
 ```
 
 - To select clients, append `-Clients ClaudeCode,Ollama` or any combination of `Codex`, `ClaudeCode`, `ClaudeDesktop` and `Ollama`. Rerun setup after installing another client. `-DataDirectory 'D:\AgentClipboard'` selects a shared vault for newly configured clients.
 - For offline installation, use a source checkout and `-Archive .\AgentClipboard-1.0.0-win-x64.zip`. The checkout supplies `clients\ollama.ps1`. For the executable alone, use `-NoRegister`. Use `-NoPath` to launch installed commands by absolute path.
-- Other local MCP hosts can import or adapt the generated `clients\agentclipboard.mcp.json` printed by setup. It contains the executable path and stdio arguments. Standalone Ollama UIs manage their own tool connections. Codex may show `enabled` together with `Auth Unsupported` for local stdio. [Installer source](install.ps1) · [Local MCP clients](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
+- The generated stdio configuration lives in `clients\agentclipboard.mcp.json` under the installation directory. Standalone Ollama UIs manage their own tool connections. Codex may show `enabled` together with `Auth Unsupported` for local stdio. [Installer source](install.ps1) · [Local MCP clients](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 
 ### Manual extraction and registration
 
@@ -73,7 +86,7 @@ $agentClipExe = (Resolve-Path '.\AgentClipboard\agentclip.exe').Path
 & $agentClipExe doctor
 $client = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 $codexCli = if ($client) { $client.Source } else { Join-Path (Get-AppxPackage OpenAI.Codex).InstallLocation 'app\resources\codex.exe' }
-& $codexCli mcp add agentclipboard -- $agentClipExe serve --workspace capture-kingdom
+& $codexCli mcp add agentclipboard -- $agentClipExe serve
 & $codexCli mcp get agentclipboard --json
 ```
 
@@ -91,11 +104,11 @@ This two-way check detects clipboard isolation in browsers, remote sessions or v
 
 ```powershell
 # Run immediately after Copy.
-& $agentClipExe save stone_albedo --workspace capture-kingdom
+& $agentClipExe save stone_albedo
 # Focus the receiving application, stage, then use its Paste command.
-& $agentClipExe stage stone_albedo --workspace capture-kingdom
+& $agentClipExe stage stone_albedo
 # Direct text goes into storage without changing the Windows clipboard.
-'{"slot":"caption","text":"Stone study"}' | & $agentClipExe call clip_save --workspace capture-kingdom
+'{"slot":"caption","text":"Stone study"}' | & $agentClipExe call clip_save
 ```
 
 `call <tool>` reads one UTF-8 JSON object. Receipts go to stdout. An unsuccessful command exits with status 1. The thumbnail form returns one image block. `serve` reserves stdout for MCP. For other clients see [the example stdio configuration](examples/stdio.json).
@@ -107,7 +120,7 @@ Use the actual absolute extraction path.
 ```toml
 [mcp_servers.agentclipboard]
 command = 'C:\Tools\AgentClipboard\agentclip.exe'
-args = ["serve", "--workspace", "capture-kingdom"]
+args = ["serve"]
 ```
 
 ## Six tools
@@ -131,7 +144,7 @@ args = ["serve", "--workspace", "capture-kingdom"]
 
 ### Models and desktop spreadsheets
 
-- **3D exports.** Copy the model and its sidecars in Explorer. Save with `file_mode:"snapshot"` under an allowed root, then stage into a destination folder and import through the editor. A test restored a deleted OBJ and MTL byte-for-byte. Unity 6000.3.8f1 and Blender 4.5.9 LTS each imported four vertex positions, four triangles and the named material. Bundle nested textures and dependencies in an archive when folder structure matters. Unity Hierarchy objects, components and ZBrush SubTools use application-specific workflows. ZBrush itself is untested. [Model import receipts](evidence/interop-models.json)
+- **3D exports.** Copy the model and its companion files in Explorer. Save with `file_mode:"snapshot"` under an allowed root, stage into a destination folder, then import through the editor. The test generates its own tetrahedron OBJ and MTL in a temporary folder. After both originals were deleted, Explorer restored both files byte-for-byte. A fresh Unity 6000.3.8f1 project and Blender 4.5.9 LTS each imported four vertex positions, four triangles and the named material. Bundle nested textures and dependencies in an archive when folder structure matters. Unity Hierarchy objects, components and ZBrush SubTools use application-specific workflows. ZBrush itself is untested. [3D test source](tests/interop/models.py) · [Model import receipts](evidence/interop-models.json)
 - **Spreadsheet values.** Save a block with `clip_save({"slot":"prices","text":"Item\tQty\r\nStone\t2"})`. Select the upper-left destination cell, call `clip_stage({"ref":"prices","as":"text"})`, paste and read back the target range. A 3 × 3 block landed correctly in two Excel ranges. Excel preserved a leading-zero ID in a Text-formatted cell and converted a second ID in a General cell to a number. Preformat identifier columns as Text. Excel marked a copied formula range as protected in this test. For formulas, formatting, validation or multi-sheet edits, use the workbook API. [Excel checks and timings](evidence/interop-excel.json)
 
 ### Optional trusted import root
@@ -141,16 +154,16 @@ Explorer reference capture works out of the box. Direct path inputs, image impor
 ```powershell
 # Choose an existing local folder containing the exports you want to import.
 $imports = (Resolve-Path 'C:\Art Imports').Path
-& $codexCli mcp add agentclipboard -- $agentClipExe serve --workspace capture-kingdom --allow-root $imports
+& $codexCli mcp add agentclipboard -- $agentClipExe serve --allow-root $imports
 @{slot='mesh_archive';files=@((Join-Path $imports 'stone.fbx'));file_mode='snapshot'} |
-    ConvertTo-Json -Compress | & $agentClipExe call clip_save --workspace capture-kingdom --allow-root "$imports"
+    ConvertTo-Json -Compress | & $agentClipExe call clip_save --allow-root "$imports"
 ```
 
 Use `image_path` with a PNG to import pixels. An Explorer snapshot uses `{"slot":"mesh_archive","file_mode":"snapshot"}` immediately after Copy. Directories can be referenced. Snapshots require regular local files. The file manager rejects network drives, UNC and device paths, alternate streams, SUBST drives, reparse points and offline/recall files. Normal drive-letter paths and local `\\?\C:\...` file paths are supported. Source files and their original names stay intact.
 
 ## History, privacy and removal
 
-Named slots persist. Unnamed captures, detached versions and watcher items default to seven days and 200 entries per workspace. For an opt-in history, run `agentclip watch --workspace capture-kingdom` in a separate terminal. Stop it with Ctrl+C. One watcher can own a Windows logon/session. It records allowed clipboard changes on a best-effort basis. A rapid series of copies can be coalesced.
+Named slots persist. Unnamed captures, detached versions and watcher items default to seven days and 200 entries per workspace. For an opt-in history, run `agentclip watch` in a separate terminal. Stop it with Ctrl+C. One watcher can own a Windows logon/session. It records allowed clipboard changes on a best-effort basis. A rapid series of copies can be coalesced.
 
 Payloads, paths, file names and request receipts use Windows current-user DPAPI. Workspace and slot names, sizes, kinds, dimensions and timestamps are visible local metadata. An application running as you can access your clipboard and may be able to decrypt your vault. History opt-outs block both explicit and automatic capture. Staged items carry Windows history and cloud opt-outs. A saved ID is the supported way to alias a staged clip. Logical deletion does not guarantee forensic erasure.
 

@@ -30,6 +30,12 @@
         "clip_status",
         "clip_read"
       ],
+      "readme_setup_prompt": {
+        "sha256": "9ba721e9962f24601c16bb284bab2e0208a3429a21351986da9967d1430b9b81",
+        "workspace": "interop",
+        "clipboard_available": true,
+        "assistant_returned_matching_json": true
+      },
       "verified_workspace": "interop",
       "read_slot_saved_by_standalone_ollama": true
     }
